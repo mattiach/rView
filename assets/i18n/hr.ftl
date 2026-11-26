@@ -77,6 +77,7 @@ button-apply = Primijeni
 button-close = Zatvori
 button-restore-defaults = Vrati zadano
 
+title-error = Pogreška
 title-openurl = Otvori sliku s URL-a
 title-rename = Preimenuj
 title-delete = Izbriši
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Otvori sliku s URL-a
 openurl-label = URL slike:
 openurl-invalid = { $url } nije http ili https URL ni Base64 podatkovni URL.
+worker-failed = Unutarnja pogreška zaustavila je ovu operaciju. Njezin rezultat možda nedostaje; ostatak rViewa i dalje radi.
+gpu-lost = Grafički uređaj prestao je raditi (na primjer nakon ažuriranja upravljačkog programa ili ponovnog pokretanja grafičke kartice). rView će se ponovno pokrenuti i ponovno otvoriti iste slike.
 base64-failed =
     Nije moguće otvoriti Base64 sliku:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Slika se ne može pretvoriti sama u sebe. Odaberite drugi 
 overwrite-confirm = Zamijeniti „{ $name }” uređenom slikom?
 overwrite-detail = Prethodna datoteka ide u Koš za smeće: Vrati izvornik (izbornik Uređivanje) je vraća.
 overwrite-jpeg-detail = JPEG se ponovno sažima uz određeni gubitak kvalitete. Prethodna datoteka ide u Koš za smeće: Vrati izvornik (izbornik Uređivanje) je vraća.
+overwrite-no-bin-detail = Ova lokacija nema Koš za smeće ili je put predug za njega: prethodna datoteka bit će zadržana pokraj slike kao sigurnosna kopija, a Vrati izvornik neće biti dostupan.
+overwrite-jpeg-no-bin-detail = JPEG se ponovno sažima uz određeni gubitak kvalitete. Ova lokacija nema Koš za smeće ili je put predug za njega: prethodna datoteka bit će zadržana pokraj slike kao sigurnosna kopija, a Vrati izvornik neće biti dostupan.
+overwrite-backup-kept = Slika je prepisana. Prethodna datoteka nije u Košu za smeće: zadržana je kao „{ $path }”. Vrati izvornik nije dostupan.
+overwrite-backup-unknown = Slika je prepisana, ali prethodna datoteka poslije nije pronađena u Košu za smeće: Vrati izvornik nije dostupan. Potražite „{ $name }” u Košu za smeće.

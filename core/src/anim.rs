@@ -41,8 +41,15 @@ pub struct SourceFrame {
 
 /// Delays ≤ 10 ms are played as 100 ms, like browsers (many GIFs rely on it).
 fn clamp_delay(ms: f64) -> Duration {
-    Duration::from_secs_f64(if ms <= 10.0 { 0.1 } else { ms / 1000.0 })
+    let s = if ms <= 10.0 {
+        0.1
+    } else {
+        (ms / 1000.0).min(MAX_DELAY_S)
+    };
+    Duration::from_secs_f64(s)
 }
+
+const MAX_DELAY_S: f64 = 3600.0;
 
 type FrameIter<'a> = Box<dyn Iterator<Item = Result<SourceFrame, String>> + 'a>;
 
@@ -253,6 +260,7 @@ pub struct Player {
     finished: bool,
     /// Index of the frame on screen (counted within the current pass).
     index: usize,
+    restart: bool,
     current: Option<Arc<ViewFrame>>,
     due: Option<Instant>,
     start: Instant,
@@ -296,7 +304,14 @@ impl Player {
         let s = stop.clone();
         std::thread::Builder::new()
             .name("anim".into())
-            .spawn(move || decoder_thread(bytes, format, space, limit, tx, s, wake))
+            .spawn(move || {
+                let (err_tx, err_wake) = (tx.clone(), wake.clone());
+                let run = || decoder_thread(bytes, format, space, limit, tx, s, wake);
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err() {
+                    let _ = err_tx.send(Msg::Error(crate::decode::internal_error().to_string()));
+                    err_wake();
+                }
+            })
             .expect("spawn anim thread");
         Player {
             rx,
@@ -311,6 +326,7 @@ impl Player {
             plays: 0,
             finished: false,
             index: 0,
+            restart: false,
             current: None,
             due: None,
             start,
@@ -441,7 +457,11 @@ impl Player {
         let next = if self.streaming {
             match self.queue.pop_front() {
                 Some(PendingFrame::Frame(f)) => {
-                    self.index += 1;
+                    self.index = if std::mem::take(&mut self.restart) {
+                        0
+                    } else {
+                        self.index + 1
+                    };
                     Some(f)
                 }
                 Some(PendingFrame::End) => {
@@ -486,7 +506,7 @@ impl Player {
             }
         }
         if self.streaming {
-            self.index = 0;
+            self.restart = true;
         }
     }
 
@@ -511,4 +531,21 @@ impl Player {
 enum PendingFrame {
     Frame(Arc<ViewFrame>),
     End,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_delays_are_bounded() {
+        assert_eq!(clamp_delay(5.0), Duration::from_millis(100));
+        assert_eq!(clamp_delay(250.0), Duration::from_millis(250));
+        let largest_jxl = u32::MAX as f64 * 1000.0 * u32::MAX as f64;
+        for ms in [largest_jxl, f64::INFINITY, f64::NAN] {
+            let d = clamp_delay(ms);
+            assert_eq!(d, Duration::from_secs(3600), "{ms}");
+            let _ = d.mul_f64(100.0 / 25.0);
+        }
+    }
 }

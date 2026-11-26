@@ -77,6 +77,7 @@ button-apply = Verkställ
 button-close = Stäng
 button-restore-defaults = Återställ standard
 
+title-error = Fel
 title-openurl = Öppna bild från URL
 title-rename = Byt namn
 title-delete = Ta bort
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Öppna bild från URL
 openurl-label = Bildens URL:
 openurl-invalid = { $url } är varken en http- eller https-URL eller en Base64-data-URL.
+worker-failed = Ett internt fel stoppade den här åtgärden. Resultatet kan saknas; resten av rView fortsätter att fungera.
+gpu-lost = Grafikenheten slutade fungera (till exempel efter en drivrutinsuppdatering eller en återställning av grafikkortet). rView startas om och öppnar samma bilder igen.
 base64-failed =
     Det går inte att öppna Base64-bilden:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Bilden kan inte konverteras till sig själv. Välj ett ann
 overwrite-confirm = Ersätta ”{ $name }” med den redigerade bilden?
 overwrite-detail = Den tidigare filen hamnar i papperskorgen: Återställ original (menyn Redigera) hämtar tillbaka den.
 overwrite-jpeg-detail = JPEG komprimeras om med viss kvalitetsförlust. Den tidigare filen hamnar i papperskorgen: Återställ original (menyn Redigera) hämtar tillbaka den.
+overwrite-no-bin-detail = Den här platsen har ingen papperskorg, eller så är sökvägen för lång för den: den tidigare filen behålls bredvid bilden som säkerhetskopia, och Återställ original blir inte tillgängligt.
+overwrite-jpeg-no-bin-detail = JPEG komprimeras om med viss kvalitetsförlust. Den här platsen har ingen papperskorg, eller så är sökvägen för lång för den: den tidigare filen behålls bredvid bilden som säkerhetskopia, och Återställ original blir inte tillgängligt.
+overwrite-backup-kept = Bilden skrevs över. Den tidigare filen finns inte i papperskorgen: den behölls som ”{ $path }”. Återställ original är inte tillgängligt.
+overwrite-backup-unknown = Bilden skrevs över, men den tidigare filen hittades inte i papperskorgen efteråt: Återställ original är inte tillgängligt. Leta efter ”{ $name }” i papperskorgen.

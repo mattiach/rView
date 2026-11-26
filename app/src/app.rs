@@ -31,6 +31,8 @@ const INDICATOR_AFTER: Duration = Duration::from_millis(150);
 
 pub enum UserEvent {
     Loaded(Outcome),
+    WorkerFailed,
+    GpuLost,
     Scanned {
         window: WindowId,
         generation: u64,
@@ -140,6 +142,7 @@ pub enum UserEvent {
         path: PathBuf,
         revision: rv_core::edit::Revision,
         result: Result<Option<OsString>, String>,
+        note: Option<String>,
     },
 }
 
@@ -185,6 +188,7 @@ pub struct App {
     mru: VecDeque<WindowId>,
     state: rv_core::state::State,
     state_path: Option<PathBuf>,
+    state_saver: Option<rv_core::state::Saver>,
     /// settings.toml (None in tests that pass their settings) and its time when last read/written.
     settings_path: Option<PathBuf>,
     settings_mtime: Option<std::time::SystemTime>,
@@ -215,6 +219,8 @@ pub struct App {
     tools: HashMap<WindowId, ToolWindow>,
     /// Last link the app opened in the browser (tests read it instead).
     opened_url: Option<String>,
+    gpu_lost: bool,
+    restart: Option<Vec<PathBuf>>,
 }
 
 impl Drop for App {
@@ -227,6 +233,16 @@ impl Drop for App {
         self.windows.clear();
         self.tools.clear();
     }
+}
+
+fn guarded(f: impl FnOnce() -> UserEvent) -> UserEvent {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(UserEvent::WorkerFailed)
+}
+
+fn spawn_event(proxy: EventLoopProxy<UserEvent>, f: impl FnOnce() -> UserEvent + Send + 'static) {
+    std::thread::spawn(move || {
+        let _ = proxy.send_event(guarded(f));
+    });
 }
 
 fn file_mtime(p: &Path) -> Option<std::time::SystemTime> {
@@ -246,7 +262,12 @@ impl App {
         let driver = cfg.driver.take().map(Driver::new);
         let record_messages = driver.is_some();
         let software = cfg.software;
-        let gpu_init = Some(std::thread::spawn(move || Gpu::new(software)));
+        let lost = proxy.clone();
+        let gpu_init = Some(std::thread::spawn(move || {
+            Gpu::new(software, move || {
+                let _ = lost.send_event(UserEvent::GpuLost);
+            })
+        }));
         let settings_path = cfg.settings_file.clone();
         let settings = cfg
             .settings
@@ -268,6 +289,7 @@ impl App {
             if !missing.is_empty() {
                 let _ = p.send_event(UserEvent::RecentsMissing(missing));
             }
+            ui::openurl::clean_old_temp_files(&std::env::temp_dir());
         });
         let budget = rv_core::cache::view_budget(
             settings.preloading_mode.cache_budget(),
@@ -297,6 +319,7 @@ impl App {
             order: Vec::new(),
             mru: VecDeque::new(),
             state,
+            state_saver: state_path.clone().map(rv_core::state::Saver::new),
             state_path,
             settings_path,
             settings_mtime,
@@ -314,6 +337,8 @@ impl App {
             decode_opts: Default::default(),
             tools: HashMap::new(),
             opened_url: None,
+            gpu_lost: false,
+            restart: None,
         }
     }
 
@@ -364,10 +389,8 @@ impl App {
 
     /// state.toml, when persistence is on (not in tests without a state file).
     fn save_state(&self) {
-        if let Some(path) = &self.state_path
-            && let Err(e) = rv_core::state::save(path, &self.state)
-        {
-            log::warn!("saving {}: {e}", path.display());
+        if let Some(saver) = &self.state_saver {
+            saver.save(&self.state);
         }
     }
 
@@ -405,10 +428,7 @@ impl App {
 
     /// Run in the background; the result comes back as a user event.
     fn spawn(&self, f: impl FnOnce() -> UserEvent + Send + 'static) {
-        let proxy = self.proxy.clone();
-        std::thread::spawn(move || {
-            let _ = proxy.send_event(f());
-        });
+        spawn_event(self.proxy.clone(), f);
     }
 
     /// The file on screen (decoded without error), for actions with NeedsImage.
@@ -992,7 +1012,13 @@ impl App {
             self.spawn(move || {
                 let ext = rv_core::formats::Format::from_path(&path);
                 let details = std::fs::read(&path)
-                    .map(|b| rv_core::details::read(&b, ext, &opts))
+                    .ok()
+                    .and_then(|b| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            rv_core::details::read(&b, ext, &opts)
+                        }))
+                        .ok()
+                    })
                     .unwrap_or_default();
                 UserEvent::Details {
                     path,
@@ -1168,17 +1194,17 @@ impl App {
         let Some(dir) = path.parent().map(Path::to_path_buf) else {
             return;
         };
-        let (proxy, s) = (self.proxy.clone(), self.settings.clone());
-        std::thread::spawn(move || {
+        let s = self.settings.clone();
+        self.spawn(move || {
             let folder = Folder::load(&dir, &s, prev.as_ref());
             let index = folder.index_of(&path);
-            let _ = proxy.send_event(UserEvent::Scanned {
+            UserEvent::Scanned {
                 window: id,
                 generation,
                 folder,
                 path,
                 index,
-            });
+            }
         });
     }
 
@@ -1626,17 +1652,16 @@ impl App {
         adjust: rv_core::edit::Adjustments,
         src: rv_core::export::DocSource,
     ) {
-        let proxy = proxy.clone();
-        std::thread::spawn(move || {
+        spawn_event(proxy.clone(), move || {
             let base = src.base(&adjust);
             let vt = rv_core::color::ViewTransform::new(src.icc.as_deref(), space);
             let rgba = rv_core::color::finish_view(rv_core::color::rgba8((*base).clone()), &vt);
-            let _ = proxy.send_event(UserEvent::AdjustReady {
+            UserEvent::AdjustReady {
                 window: id,
                 adjust,
                 source: Arc::as_ptr(&src.pixels) as usize,
                 rgba,
-            });
+            }
         });
     }
 
@@ -1911,7 +1936,7 @@ impl App {
         if sync {
             let ok = std::thread::scope(|s| s.spawn(job).join()).unwrap_or_else(|_| Err("save failed".into()));
             let saved = ok.is_ok();
-            self.on_markup_written(id, WriteKind::Project, path, rev, ok);
+            self.on_markup_written(id, WriteKind::Project, path, rev, ok, None);
             return saved;
         }
         self.windows.get_mut(&id).unwrap().pending_ops += 1;
@@ -1921,6 +1946,7 @@ impl App {
             path,
             revision: rev,
             result: job(),
+            note: None,
         });
         true
     }
@@ -1970,6 +1996,7 @@ impl App {
                 path: dst,
                 revision: rev,
                 result: result.map(|_| None),
+                note: None,
             }
         });
     }
@@ -1983,13 +2010,15 @@ impl App {
         };
         let (doc, file) = (m.doc().clone(), m.file.clone());
         let jpeg = format == rv_core::export::ExportFormat::Jpeg;
-        if self.settings.markup.ask_overwrite || jpeg {
+        let recyclable = crate::platform::backup_recyclable(&file);
+        if self.settings.markup.ask_overwrite || jpeg || !recyclable {
             let hwnd = self.windows.get(&id).and_then(|w| crate::platform::hwnd(&w.window));
             let name = Self::name_of(&file);
-            let detail = if jpeg {
-                t("overwrite-jpeg-detail")
-            } else {
-                t("overwrite-detail")
+            let detail = match (jpeg, recyclable) {
+                (false, true) => t("overwrite-detail"),
+                (true, true) => t("overwrite-jpeg-detail"),
+                (false, false) => t("overwrite-no-bin-detail"),
+                (true, false) => t("overwrite-jpeg-no-bin-detail"),
             };
             let (yes, dont_ask) = match self.cfg.auto_confirm {
                 Some(v) => (v, false),
@@ -1998,7 +2027,7 @@ impl App {
                     &i18n::plain(&actions::name(Action::OverwriteOriginal)),
                     &tf("overwrite-confirm", &[("name", &name)]),
                     &detail,
-                    (!jpeg).then(|| t("delete-dont-ask")).as_deref(),
+                    (!jpeg && recyclable).then(|| t("delete-dont-ask")).as_deref(),
                 ),
             };
             if !yes {
@@ -2034,20 +2063,19 @@ impl App {
                     rv_core::atomic::replace_original(&file, &bytes, |b| rv_core::export::verify(b, format, w, h))
                         .map_err(|e| e.to_string())?;
                 // recoverable: the previous file goes to the Recycle Bin ("Restore original")
-                match crate::platform::recycle(&backup) {
-                    Ok(bin) => Ok(bin),
-                    Err(e) => {
-                        log::warn!("backup not recycled ({e}), left at {}", backup.display());
-                        Ok(None)
-                    }
-                }
+                Ok(crate::platform::settle_backup(&backup, recyclable))
             })();
+            let (result, note) = match result {
+                Ok((bin, note)) => (Ok(bin), note),
+                Err(e) => (Err(e), None),
+            };
             UserEvent::MarkupWritten {
                 window: id,
                 kind: WriteKind::Overwrite,
                 path: file,
                 revision: rev,
                 result,
+                note,
             }
         });
     }
@@ -2059,6 +2087,7 @@ impl App {
         path: PathBuf,
         rev: rv_core::edit::Revision,
         result: Result<Option<OsString>, String>,
+        note: Option<String>,
     ) {
         let title = match kind {
             WriteKind::Project => "title-save-project",
@@ -2094,6 +2123,9 @@ impl App {
         }
         w.refresh_title();
         w.update_menus();
+        if let Some(n) = note {
+            self.message(Some(id), title, n);
+        }
     }
 
     /// Copy in Markup: the rendered document as sRGB PNG + CF_DIBV5, no metadata and no
@@ -2229,7 +2261,7 @@ impl App {
                     dlg = dlg.set_directory(dir);
                 }
                 if let Some(paths) = dlg.pick_files() {
-                    if let Some(dir) = paths.first().and_then(|p| p.parent()) {
+                    if let Some(dir) = paths.first().and_then(|p| p.parent()).filter(|d| d.to_str().is_some()) {
                         self.state.last_file_dialog_dir = Some(dir.to_path_buf());
                         self.save_state();
                     }
@@ -2396,6 +2428,37 @@ impl App {
     }
 
     /// Close one window (asking first if its Markup document is unsaved); the last one exits.
+    fn gpu_lost(&mut self, el: &ActiveEventLoop) {
+        if std::mem::replace(&mut self.gpu_lost, true) {
+            return;
+        }
+        self.message(self.current(), "title-error", t("gpu-lost"));
+        let ids: Vec<WindowId> = self.order.clone();
+        if !ids.into_iter().all(|w| self.leave_markup(w)) {
+            return;
+        }
+        let files: Vec<PathBuf> = self
+            .order
+            .iter()
+            .filter_map(|id| self.windows.get(id)?.path.clone())
+            .filter(|p| !self.downloads.iter().any(|d| folder::same_path_ordinal(d, p)))
+            .collect();
+        if let Some(id) = self.current() {
+            self.remember_geometry(id);
+        }
+        if let Some(saver) = &mut self.state_saver {
+            saver.finish();
+        }
+        if self.record_messages {
+            self.restart = Some(files);
+            return;
+        }
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&files).spawn()) {
+            Ok(_) => el.exit(),
+            Err(e) => self.message(self.current(), "title-error", e.to_string()),
+        }
+    }
+
     fn close_window(&mut self, el: &ActiveEventLoop, id: WindowId) {
         if !self.leave_markup(id) {
             return;
@@ -2494,6 +2557,7 @@ impl App {
                 path: dst,
                 revision: Default::default(),
                 result: result.map(|_| None),
+                note: None,
             }
         });
     }
@@ -2513,13 +2577,12 @@ impl App {
         let Some(dst) = self.pick_save(id, &title, &proposed, path.parent(), (o.format.name(), o.format.exts())) else {
             return;
         };
-        let proxy = self.proxy.clone();
-        std::thread::spawn(move || {
+        self.spawn(move || {
             let r = rv_core::anim::export_frame(&bytes, format, n, &o).and_then(|(file, w, h)| {
                 let verify = |b: &[u8]| rv_core::export::verify(b, o.format, w, h);
                 rv_core::atomic::write_atomic(&dst, &file, verify).map_err(|e| e.to_string())
             });
-            let _ = proxy.send_event(UserEvent::Saved(r));
+            UserEvent::Saved(r)
         });
     }
 
@@ -2612,15 +2675,15 @@ impl App {
                 m.source.clone()
             })?
         }) {
-            let (proxy, space) = (self.proxy.clone(), self.view_space);
-            std::thread::spawn(move || {
+            let space = self.view_space;
+            spawn_event(self.proxy.clone(), move || {
                 let vt = rv_core::color::ViewTransform::new(src.icc.as_deref(), space);
                 let rgba = rv_core::color::finish_view(rv_core::color::rgba8((*src.pixels).clone()), &vt);
-                let _ = proxy.send_event(UserEvent::CompareReady {
+                UserEvent::CompareReady {
                     window: id,
                     source: Arc::as_ptr(&src.pixels) as usize,
                     rgba,
-                });
+                }
             });
         }
         w.redraw(gpu, &self.settings);
@@ -2749,6 +2812,7 @@ impl App {
             settings: self.settings.clone(),
             language: i18n::current(),
             opened_url: self.opened_url.clone(),
+            restart: self.restart.clone(),
             first_launch: self.state.first_launch,
             screen_from_image: w.map(|w| w.view.screen_from_image().m).unwrap_or_default(),
             texture: w.and_then(|w| w.image.as_ref()).map(|i| (i.w, i.h)),
@@ -2787,6 +2851,7 @@ impl App {
                 || w.svg_pending
                 || w.svg_want.is_some()
         }) || self.tools.values().any(|t| !t.presented)
+            || self.state_saver.as_ref().is_some_and(|s| s.pending())
     }
 
     fn run_driver(&mut self, el: &ActiveEventLoop) {
@@ -2828,6 +2893,12 @@ impl App {
                 Step::Do(a) => self.dispatch(el, None, a),
                 Step::SavePath(p) => self.next_save_path = Some(p),
                 Step::Answer(a) => self.driver_answer = Some(a),
+                Step::LoseGpu => {
+                    if let Some(gpu) = &self.gpu {
+                        gpu.device.destroy();
+                        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                    }
+                }
                 Step::Focus(i) => {
                     if let Some(id) = self.order.get(i).copied() {
                         self.touch(id);
@@ -2950,6 +3021,19 @@ impl App {
                 Step::Snapshot(f) => {
                     let w = self.current().and_then(|id| self.windows.get_mut(&id));
                     if let (Some(w), Some(gpu)) = (w, &self.gpu) {
+                        if w.window.is_minimized() == Some(true) || w.viewport().0 <= 1 {
+                            let started = d.restore_started.get_or_insert_with(Instant::now);
+                            if started.elapsed() < Duration::from_secs(5) {
+                                w.window.set_minimized(false);
+                                d.resume_at = Some(Instant::now() + Duration::from_millis(20));
+                                d.steps.push_front(Step::Snapshot(f));
+                                self.driver = Some(d);
+                                return;
+                            }
+                            d.failures.push("snapshot: the window stays minimized".into());
+                        }
+                        d.restore_started = None;
+                        d.resume_at = None;
                         let (sw, sh, px) = w.snapshot(gpu, &self.settings);
                         if let Err(e) = f(sw, sh, &px) {
                             d.failures.push(e);
@@ -3097,11 +3181,12 @@ impl ApplicationHandler<UserEvent> for App {
                 path,
                 revision,
                 result,
+                note,
             } => {
                 if let Some(w) = self.windows.get_mut(&window) {
                     w.pending_ops = w.pending_ops.saturating_sub(1);
                 }
-                self.on_markup_written(window, kind, path, revision, result);
+                self.on_markup_written(window, kind, path, revision, result, note);
             }
             UserEvent::FrameOutcome(id) => {
                 let Some(w) = self.windows.get_mut(&id) else { return };
@@ -3119,6 +3204,8 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::AnimWake => {} // about_to_wait advances the players
+            UserEvent::WorkerFailed => self.message(self.current(), "title-error", t("worker-failed")),
+            UserEvent::GpuLost => self.gpu_lost(el),
             UserEvent::Saved(Err(e)) => self.message(self.current(), "title-saveframe", e),
             UserEvent::Details { path, details } => self.on_details(path, details),
             UserEvent::Saved(Ok(())) => {}
@@ -3302,5 +3389,16 @@ impl ApplicationHandler<UserEvent> for App {
             }
             Request::Close => self.close_window(el, id),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_panic_becomes_an_event() {
+        assert!(matches!(guarded(|| panic!("worker bug")), UserEvent::WorkerFailed));
+        assert!(matches!(guarded(|| UserEvent::AnimWake), UserEvent::AnimWake));
     }
 }

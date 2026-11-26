@@ -77,6 +77,7 @@ button-apply = 套用
 button-close = 關閉
 button-restore-defaults = 還原預設值
 
+title-error = 錯誤
 title-openurl = 從 URL 開啟影像
 title-rename = 重新命名
 title-delete = 刪除
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = 從 URL 開啟影像
 openurl-label = 影像 URL:
 openurl-invalid = { $url } 不是 http 或 https URL,也不是 Base64 資料 URL。
+worker-failed = 內部錯誤中止了此作業。其結果可能遺失;rView 的其餘部分仍可正常運作。
+gpu-lost = 圖形裝置已停止運作(例如在更新驅動程式或重設顯示卡之後)。rView 將重新啟動並再次開啟相同的影像。
 base64-failed =
     無法開啟 Base64 影像:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = 無法將影像轉換為其本身。請選擇其他名稱�
 overwrite-confirm = 要以編輯後的影像取代「{ $name }」嗎?
 overwrite-detail = 原檔案會移至資源回收筒:「還原原始檔案」(編輯功能表) 可將其取回。
 overwrite-jpeg-detail = JPEG 會重新壓縮,畫質會有些損失。原檔案會移至資源回收筒:「還原原始檔案」(編輯功能表) 可將其取回。
+overwrite-no-bin-detail = 此位置沒有資源回收筒,或路徑對資源回收筒而言過長:原檔案會保留在影像旁作為備份,且「還原原始檔案」將無法使用。
+overwrite-jpeg-no-bin-detail = JPEG 會重新壓縮,畫質會有些損失。此位置沒有資源回收筒,或路徑對資源回收筒而言過長:原檔案會保留在影像旁作為備份,且「還原原始檔案」將無法使用。
+overwrite-backup-kept = 影像已覆寫。原檔案不在資源回收筒中:已保留為「{ $path }」。「還原原始檔案」無法使用。
+overwrite-backup-unknown = 影像已覆寫,但之後在資源回收筒中找不到原檔案:「還原原始檔案」無法使用。請在資源回收筒中尋找「{ $name }」。

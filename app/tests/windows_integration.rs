@@ -89,6 +89,64 @@ fn recycle_and_restore_round_trip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+fn visible(p: &Path) -> bool {
+    std::os::windows::fs::MetadataExt::file_attributes(&std::fs::metadata(p).unwrap()) & 0x2 == 0
+}
+
+#[test]
+fn overwrite_backup_is_kept_unless_it_reaches_the_bin() {
+    use rv_core::atomic::replace_original;
+    let dir = temp_dir("backup");
+    let file = dir.join("foto città.png");
+    std::fs::write(&file, b"original").unwrap();
+    assert!(platform::backup_recyclable(&file));
+
+    let backup = replace_original(&file, b"one", |_| true).unwrap();
+    let (bin, note) = platform::settle_backup(&backup, true);
+    let id = bin.expect("backup in the Recycle Bin");
+    assert!(note.is_none(), "{note:?}");
+    assert!(!backup.exists());
+    assert_eq!(platform::restore(&id).unwrap(), backup);
+    std::fs::remove_file(&backup).unwrap();
+
+    let backup = replace_original(&file, b"two", |_| true).unwrap();
+    let (bin, note) = platform::settle_backup(&backup, false);
+    assert!(bin.is_none());
+    assert_eq!(
+        std::fs::read(&backup).unwrap(),
+        b"one",
+        "no Recycle Bin: the backup is kept"
+    );
+    assert!(visible(&backup));
+    assert!(note.unwrap().contains(&backup.display().to_string()));
+
+    let long = long_dir(&dir).join("foto.png");
+    std::fs::write(&long, b"original").unwrap();
+    assert!(
+        !platform::backup_recyclable(&long),
+        "too long for the bin: known before the overwrite"
+    );
+    let backup = replace_original(&long, b"new", |_| true).unwrap();
+    let (bin, note) = platform::settle_backup(&backup, true);
+    assert!(bin.is_none());
+    assert_eq!(
+        std::fs::read(&backup).unwrap(),
+        b"original",
+        "refused by the bin: the backup is kept"
+    );
+    assert!(visible(&backup));
+    assert!(note.unwrap().contains(&backup.display().to_string()));
+
+    let s = file.display().to_string();
+    let share = PathBuf::from(format!(r"\\localhost\{}$\{}", &s[..1], &s[3..]));
+    if share.exists() {
+        assert!(!platform::backup_recyclable(&share), "a share has no Recycle Bin");
+    } else {
+        println!("SKIPPED: administrative share \\\\localhost not reachable");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn rename_never_replaces() {
     let dir = temp_dir("ren");

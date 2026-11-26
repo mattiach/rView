@@ -77,6 +77,7 @@ button-apply = Rakenda
 button-close = Sulge
 button-restore-defaults = Taasta vaikesätted
 
+title-error = Viga
 title-openurl = Ava pilt URL-ist
 title-rename = Nimeta ümber
 title-delete = Kustuta
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Ava pilt URL-ist
 openurl-label = Pildi URL:
 openurl-invalid = { $url } ei ole http- ega https-URL ega Base64-andme-URL.
+worker-failed = Sisemine viga peatas selle toimingu. Selle tulemus võib puududa; ülejäänud rView töötab edasi.
+gpu-lost = Graafikaseade lakkas töötamast (näiteks pärast draiveri värskendust või graafikakaardi lähtestamist). rView taaskäivitub ja avab samad pildid uuesti.
 base64-failed =
     Base64-pilti ei saa avada:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Pilti ei saa iseendaks teisendada. Vali muu nimi.
 overwrite-confirm = Kas asendada „{ $name }” redigeeritud pildiga?
 overwrite-detail = Eelmine fail läheb prügikasti: Taasta originaal (menüü Redigeeri) toob selle tagasi.
 overwrite-jpeg-detail = JPEG tihendatakse uuesti mõningase kvaliteedikaoga. Eelmine fail läheb prügikasti: Taasta originaal (menüü Redigeeri) toob selle tagasi.
+overwrite-no-bin-detail = Selles asukohas pole prügikasti või on tee selle jaoks liiga pikk: eelmine fail jäetakse pildi kõrvale varukoopiana ja Taasta originaal pole saadaval.
+overwrite-jpeg-no-bin-detail = JPEG tihendatakse uuesti mõningase kvaliteedikaoga. Selles asukohas pole prügikasti või on tee selle jaoks liiga pikk: eelmine fail jäetakse pildi kõrvale varukoopiana ja Taasta originaal pole saadaval.
+overwrite-backup-kept = Pilt kirjutati üle. Eelmine fail pole prügikastis: see jäeti alles nimega „{ $path }”. Taasta originaal pole saadaval.
+overwrite-backup-unknown = Pilt kirjutati üle, kuid eelmist faili ei leitud hiljem prügikastist: Taasta originaal pole saadaval. Otsige prügikastist „{ $name }”.

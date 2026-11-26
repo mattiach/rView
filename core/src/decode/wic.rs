@@ -1,7 +1,7 @@
 //! Windows Imaging Component: HEIF/AVIF/JXR/RAW and fallback for formats the Rust decoders reject.
 //! Also the scaled (DCT 1/2…1/8) JPEG preview used by the loader for > 24 MP files.
 
-use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_size};
+use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_memory, check_size};
 use crate::formats::Format;
 use crate::orient::{Orient, apply_orient};
 use windows::Win32::Graphics::Imaging::*;
@@ -143,6 +143,7 @@ pub fn decode(bytes: &[u8], format: Format) -> Result<DecodedImage, DecodeError>
         GUID_WICPixelFormat32bppRGBA
     };
     let bpp = if deep { 8 } else { 4 };
+    check_memory(w, h, w as u64 * h as u64 * bpp as u64 * (2 + deep as u64))?;
     let stride = w as usize * bpp;
     let mut buf = vec![0u8; stride * h as usize];
     // SAFETY: buffer is exactly stride × height bytes.

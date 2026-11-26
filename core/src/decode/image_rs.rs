@@ -1,6 +1,6 @@
 //! Decoders from the `image` crate (JPEG, PNG, GIF, WebP, TIFF, BMP, ICO, TGA, PNM, QOI, HDR, EXR, DDS).
 
-use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_size, corrupt};
+use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_memory, check_size, corrupt};
 use crate::formats::Format;
 use image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use std::io::Cursor;
@@ -58,6 +58,19 @@ pub fn decode(bytes: &[u8], format: Format) -> Result<DecodedImage, DecodeError>
     let has_xmp = dec.xmp_metadata().ok().flatten().is_some();
     let has_iptc = dec.iptc_metadata().ok().flatten().is_some();
     let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let px = w as u64 * h as u64;
+    let rotated = !matches!(
+        orientation,
+        image::metadata::Orientation::NoTransforms
+            | image::metadata::Orientation::FlipHorizontal
+            | image::metadata::Orientation::FlipVertical
+    );
+    let out = match dec.color_type() {
+        ColorType::Rgb32F | ColorType::Rgba32F => px * 24,
+        ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16 => px * 12,
+        _ => px * 4,
+    };
+    check_memory(w, h, dec.total_bytes() * (1 + rotated as u64) + out)?;
 
     let mut img = DynamicImage::from_decoder(dec).map_err(corrupt)?;
     img.apply_orientation(orientation);

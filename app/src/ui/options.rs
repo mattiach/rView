@@ -334,7 +334,7 @@ impl Options {
             row(ui, "settings-slideshow", |ui| {
                 ui.add(
                     egui::DragValue::new(&mut d.slideshow_timer)
-                        .range(0.1..=3600.0)
+                        .range(0.1..=rv_core::settings::MAX_SLIDESHOW_TIMER)
                         .speed(0.1)
                         .suffix(" s"),
                 );

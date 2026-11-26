@@ -195,25 +195,8 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 
-/// Path for direct Win32 calls: `\\?\` form above MAX_PATH (std does the same internally), so
-/// long paths work without the long-path manifest (test executables have none).
 fn win_path(p: &Path) -> HSTRING {
-    let w: Vec<u16> = p.as_os_str().encode_wide().collect();
-    let bs = b'\\' as u16;
-    if w.len() < 248 || w.starts_with(&[bs, bs, b'?' as u16]) {
-        return HSTRING::from(p.as_os_str());
-    }
-    let mut v: Vec<u16> = if w.starts_with(&[bs, bs]) {
-        r"\\?\UNC".encode_utf16().chain(w[1..].iter().copied()).collect()
-    } else {
-        r"\\?\".encode_utf16().chain(w.iter().copied()).collect()
-    };
-    for c in &mut v {
-        if *c == b'/' as u16 {
-            *c = bs;
-        }
-    }
-    HSTRING::from_wide(&v)
+    HSTRING::from_wide(&rv_core::folder::win_path(p))
 }
 
 /// The same path without the `\?\` (or `\?\UNC\`) prefix: the Recycle Bin records long
@@ -298,6 +281,39 @@ pub fn has_recycle_bin(path: &Path) -> bool {
     unsafe { SHQueryRecycleBinW(&HSTRING::from(root.as_os_str()), &mut info).is_ok() }
 }
 
+fn fits_recycle_bin(full: &Path) -> bool {
+    full.as_os_str().encode_wide().count() < 260
+}
+
+pub fn backup_recyclable(file: &Path) -> bool {
+    let backup = rv_core::atomic::backup_path(&rv_core::folder::long_path(file));
+    has_recycle_bin(file) && fits_recycle_bin(&backup)
+}
+
+pub fn settle_backup(backup: &Path, recyclable: bool) -> (Option<OsString>, Option<String>) {
+    settle_backup_with(backup, recyclable, recycle)
+}
+
+fn settle_backup_with(
+    backup: &Path,
+    recyclable: bool,
+    recycle: impl FnOnce(&Path) -> Result<Option<OsString>, String>,
+) -> (Option<OsString>, Option<String>) {
+    let path = backup.display().to_string();
+    if recyclable {
+        match recycle(backup) {
+            Ok(Some(id)) => return (Some(id), None),
+            Err(e) if backup.exists() => log::warn!("backup not recycled ({e}), kept at {path}"),
+            _ => {
+                let name = backup.file_name().unwrap_or_default().to_string_lossy();
+                return (None, Some(tf("overwrite-backup-unknown", &[("name", &name)])));
+            }
+        }
+    }
+    rv_core::atomic::reveal(backup);
+    (None, Some(tf("overwrite-backup-kept", &[("path", &path)])))
+}
+
 /// Move to the Recycle Bin. Ok(Some(id)) = the bin's item, for Undo Delete; Ok(None) =
 /// the file is gone but not found in the bin (cannot be undone). Call on a worker thread.
 pub fn recycle(path: &Path) -> Result<Option<OsString>, String> {
@@ -305,7 +321,7 @@ pub fn recycle(path: &Path) -> Result<Option<OsString>, String> {
     // 11 25H2 then deletes the file for good and reports success (8.3 names don't help, the shell
     // expands them). Refused, so a "move to the Recycle Bin" never loses a file.
     let full = rv_core::folder::long_path(path);
-    if full.as_os_str().encode_wide().count() >= 260 {
+    if !fits_recycle_bin(&full) {
         return Err(tf("bin-path-too-long", &[("path", &full.display().to_string())]));
     }
     trash::delete(path).map_err(|e| e.to_string())?;
@@ -1103,6 +1119,64 @@ pub fn with_app_icon(attrs: winit::window::WindowAttributes) -> winit::window::W
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_outcome_of_moving_the_backup_is_reported() {
+        let dir = std::env::temp_dir().join(format!("rview-settle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let backup = dir.join(".photo.png.rvbak-0badc0de");
+        let hidden_backup = || {
+            use std::io::Write;
+            use std::os::windows::fs::OpenOptionsExt;
+            let _ = std::fs::remove_file(&backup);
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .attributes(0x2)
+                .open(&backup)
+                .unwrap();
+            f.write_all(b"original").unwrap();
+        };
+        let hidden =
+            |p: &Path| std::os::windows::fs::MetadataExt::file_attributes(&std::fs::metadata(p).unwrap()) & 0x2 != 0;
+        let name = backup.file_name().unwrap().to_string_lossy().into_owned();
+
+        hidden_backup();
+        let (bin, note) = settle_backup_with(&backup, true, |_| Ok(Some("id".into())));
+        assert_eq!(
+            (bin, note),
+            (Some(OsString::from("id")), None),
+            "in the bin: nothing to say"
+        );
+
+        let (bin, note) = settle_backup_with(&backup, true, |_| Ok(None));
+        assert!(
+            bin.is_none() && note.as_deref().is_some_and(|n| n.contains(&name)),
+            "{note:?}"
+        );
+
+        let (bin, note) = settle_backup_with(&backup, true, |p| {
+            std::fs::remove_file(p).unwrap();
+            Err("listing the bin failed".into())
+        });
+        assert!(
+            bin.is_none() && note.as_deref().is_some_and(|n| n.contains(&name)),
+            "gone: {note:?}"
+        );
+        assert!(!backup.exists());
+
+        hidden_backup();
+        assert!(hidden(&backup));
+        let (bin, note) = settle_backup_with(&backup, true, |_| Err("refused".into()));
+        assert!(bin.is_none());
+        assert!(
+            note.unwrap().contains(&backup.display().to_string()),
+            "kept: its path shown"
+        );
+        assert_eq!(std::fs::read(&backup).unwrap(), b"original", "kept, never deleted");
+        assert!(!hidden(&backup), "kept: visible");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn delete_overwritten_wipes_the_bytes_but_not_other_hard_links() {

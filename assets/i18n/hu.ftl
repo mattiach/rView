@@ -77,6 +77,7 @@ button-apply = Alkalmaz
 button-close = Bezárás
 button-restore-defaults = Alapértékek visszaállítása
 
+title-error = Hiba
 title-openurl = Kép megnyitása URL-ről
 title-rename = Átnevezés
 title-delete = Törlés
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Kép megnyitása URL-ről
 openurl-label = A kép URL-je:
 openurl-invalid = { $url } nem http- vagy https-URL, és nem is Base64 adat-URL.
+worker-failed = Belső hiba leállította ezt a műveletet. Az eredménye hiányozhat; az rView többi része tovább működik.
+gpu-lost = A grafikus eszköz leállt (például illesztőprogram-frissítés vagy a videokártya alaphelyzetbe állítása után). Az rView újraindul, és újra megnyitja ugyanazokat a képeket.
 base64-failed =
     A Base64 kép nem nyitható meg:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = A kép nem alakítható át önmagára. Válasszon másik 
 overwrite-confirm = Lecseréli: „{ $name }” a szerkesztett képre?
 overwrite-detail = Az előző fájl a Lomtárba kerül: az Eredeti visszaállítása (Szerkesztés menü) visszahozza.
 overwrite-jpeg-detail = A JPEG némi minőségvesztéssel újratömörül. Az előző fájl a Lomtárba kerül: az Eredeti visszaállítása (Szerkesztés menü) visszahozza.
+overwrite-no-bin-detail = Ezen a helyen nincs Lomtár, vagy az elérési út túl hosszú hozzá: az előző fájl biztonsági másolatként a kép mellett marad, és az Eredeti visszaállítása nem lesz elérhető.
+overwrite-jpeg-no-bin-detail = A JPEG némi minőségvesztéssel újratömörül. Ezen a helyen nincs Lomtár, vagy az elérési út túl hosszú hozzá: az előző fájl biztonsági másolatként a kép mellett marad, és az Eredeti visszaállítása nem lesz elérhető.
+overwrite-backup-kept = A kép felül lett írva. Az előző fájl nincs a Lomtárban: „{ $path }” néven megmaradt. Az Eredeti visszaállítása nem érhető el.
+overwrite-backup-unknown = A kép felül lett írva, de az előző fájl utána nem található a Lomtárban: az Eredeti visszaállítása nem érhető el. Keresse a Lomtárban: „{ $name }”.

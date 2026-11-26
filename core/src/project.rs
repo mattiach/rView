@@ -208,6 +208,11 @@ pub fn read(bytes: &[u8], opts: &DecodeOptions) -> Result<Project, ProjectError>
     if manifest.original_len != original.len() as u64 {
         return Err(corrupt("original size differs from the manifest"));
     }
+    // decoded by its content, not its name: a project inside a project would be read again,
+    // without a bound on the nesting (a stack overflow)
+    if Format::sniff(&original) == Some(Format::Project) {
+        return Err(ProjectError::Unsupported("a project as the original image".into()));
+    }
     let mut doc: DocState = serde_json::from_slice(&d).map_err(|e| corrupt(format!("document.json: {e}")))?;
     attach_images(&mut doc, &images)?;
     let format = original_format(&oname).expect("checked above");

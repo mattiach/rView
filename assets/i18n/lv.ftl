@@ -77,6 +77,7 @@ button-apply = Lietot
 button-close = Aizvērt
 button-restore-defaults = Atjaunot noklusējumus
 
+title-error = Kļūda
 title-openurl = Atvērt attēlu no URL
 title-rename = Pārdēvēt
 title-delete = Dzēst
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Atvērt attēlu no URL
 openurl-label = Attēla URL:
 openurl-invalid = { $url } nav http vai https URL, ne arī Base64 datu URL.
+worker-failed = Iekšēja kļūda apturēja šo darbību. Tās rezultāts var trūkt; pārējā rView daļa turpina darboties.
+gpu-lost = Grafikas ierīce pārstāja darboties (piemēram, pēc draivera atjaunināšanas vai grafikas kartes atiestatīšanas). rView tiks restartēts un atkal atvērs tos pašus attēlus.
 base64-failed =
     Nevar atvērt Base64 attēlu:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Attēlu nevar konvertēt pašā sevī. Izvēlieties citu n
 overwrite-confirm = Aizstāt “{ $name }” ar rediģēto attēlu?
 overwrite-detail = Iepriekšējais fails nonāk atkritnē: “Atjaunot oriģinālu” (izvēlne Rediģēt) to atgriež.
 overwrite-jpeg-detail = JPEG tiek atkārtoti saspiests ar zināmu kvalitātes zudumu. Iepriekšējais fails nonāk atkritnē: “Atjaunot oriģinālu” (izvēlne Rediģēt) to atgriež.
+overwrite-no-bin-detail = Šajā vietā nav atkritnes vai ceļš tai ir pārāk garš: iepriekšējais fails tiks saglabāts blakus attēlam kā rezerves kopija, un “Atjaunot oriģinālu” nebūs pieejams.
+overwrite-jpeg-no-bin-detail = JPEG tiek atkārtoti saspiests ar zināmu kvalitātes zudumu. Šajā vietā nav atkritnes vai ceļš tai ir pārāk garš: iepriekšējais fails tiks saglabāts blakus attēlam kā rezerves kopija, un “Atjaunot oriģinālu” nebūs pieejams.
+overwrite-backup-kept = Attēls tika pārrakstīts. Iepriekšējais fails nav atkritnē: tas saglabāts kā “{ $path }”. “Atjaunot oriģinālu” nav pieejams.
+overwrite-backup-unknown = Attēls tika pārrakstīts, bet iepriekšējo failu pēc tam neizdevās atrast atkritnē: “Atjaunot oriģinālu” nav pieejams. Meklējiet “{ $name }” atkritnē.

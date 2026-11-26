@@ -1,6 +1,6 @@
 //! SVG/SVGZ via resvg, rasterised in sRGB so that the longest side equals `target`.
 
-use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_size, corrupt};
+use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_memory, check_size, corrupt};
 use crate::formats::Format;
 use resvg::{tiny_skia, usvg};
 use std::sync::{Arc, OnceLock};
@@ -22,7 +22,16 @@ pub fn decode(bytes: &[u8], target: u32) -> Result<DecodedImage, DecodeError> {
     } else {
         std::borrow::Cow::Borrowed(bytes)
     };
-    let mut opt = usvg::Options::default();
+    let mut opt = usvg::Options {
+        // only images embedded as `data:` URLs: an href naming a file would read any local path,
+        // and a UNC path (\\host\share) would connect to that host and hand it the user's NTLM
+        // credentials
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
     if memchr_text(&data) {
         opt.fontdb = fontdb();
     }
@@ -32,6 +41,7 @@ pub fn decode(bytes: &[u8], target: u32) -> Result<DecodedImage, DecodeError> {
     let w = (s.width() * scale).round().max(1.0) as u32;
     let h = (s.height() * scale).round().max(1.0) as u32;
     check_size(w, h)?;
+    check_memory(w, h, w as u64 * h as u64 * 8)?;
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or(DecodeError::TooLarge { w, h })?;
     resvg::render(
         &tree,
@@ -58,4 +68,35 @@ pub fn decode(bytes: &[u8], target: u32) -> Result<DecodedImage, DecodeError> {
 
 fn memchr_text(data: &[u8]) -> bool {
     data.windows(5).any(|w| w == b"<text")
+}
+
+#[cfg(test)]
+mod tests {
+    fn first_pixel(href: &str) -> Vec<u8> {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"4\" height=\"4\"><image width=\"4\" height=\"4\" xlink:href=\"{href}\"/></svg>"
+        );
+        let d = super::decode(svg.as_bytes(), 4).unwrap();
+        crate::color::rgba8(d.pixels)[..4].to_vec()
+    }
+
+    #[test]
+    fn images_only_from_data_urls() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 10, 10, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let file = std::env::temp_dir().join(format!("rview-svg-href-{}.png", std::process::id()));
+        std::fs::write(&file, &png).unwrap();
+        let data = crate::dataurl::encode(&png, crate::formats::Format::Png).unwrap();
+        assert_eq!(first_pixel(&data), [200, 10, 10, 255], "embedded image drawn");
+        assert_eq!(
+            first_pixel(&file.display().to_string()),
+            [0, 0, 0, 0],
+            "local file not read"
+        );
+        let verbatim = format!(r"\\?\{}", file.display());
+        assert_eq!(first_pixel(&verbatim), [0, 0, 0, 0], "verbatim path not read");
+        let _ = std::fs::remove_file(&file);
+    }
 }

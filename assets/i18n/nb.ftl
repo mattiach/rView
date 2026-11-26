@@ -77,6 +77,7 @@ button-apply = Bruk
 button-close = Lukk
 button-restore-defaults = Gjenopprett standard
 
+title-error = Feil
 title-openurl = Åpne bilde fra URL
 title-rename = Gi nytt navn
 title-delete = Slett
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Åpne bilde fra URL
 openurl-label = Bildets URL:
 openurl-invalid = { $url } er verken en http- eller https-URL eller en Base64-data-URL.
+worker-failed = En intern feil stoppet denne operasjonen. Resultatet kan mangle; resten av rView fungerer fortsatt.
+gpu-lost = Grafikkenheten sluttet å fungere (for eksempel etter en driveroppdatering eller en tilbakestilling av grafikkortet). rView starter på nytt og åpner de samme bildene igjen.
 base64-failed =
     Kan ikke åpne Base64-bildet:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Bildet kan ikke konverteres til seg selv. Velg et annet na
 overwrite-confirm = Erstatte «{ $name }» med det redigerte bildet?
 overwrite-detail = Den forrige filen havner i papirkurven: Gjenopprett original (Rediger-menyen) henter den tilbake.
 overwrite-jpeg-detail = JPEG komprimeres på nytt med noe kvalitetstap. Den forrige filen havner i papirkurven: Gjenopprett original (Rediger-menyen) henter den tilbake.
+overwrite-no-bin-detail = Denne plasseringen har ingen papirkurv, eller banen er for lang for den: den forrige filen beholdes ved siden av bildet som sikkerhetskopi, og Gjenopprett original vil ikke være tilgjengelig.
+overwrite-jpeg-no-bin-detail = JPEG komprimeres på nytt med noe kvalitetstap. Denne plasseringen har ingen papirkurv, eller banen er for lang for den: den forrige filen beholdes ved siden av bildet som sikkerhetskopi, og Gjenopprett original vil ikke være tilgjengelig.
+overwrite-backup-kept = Bildet ble overskrevet. Den forrige filen er ikke i papirkurven: den ble beholdt som «{ $path }». Gjenopprett original er ikke tilgjengelig.
+overwrite-backup-unknown = Bildet ble overskrevet, men den forrige filen ble ikke funnet i papirkurven etterpå: Gjenopprett original er ikke tilgjengelig. Se etter «{ $name }» i papirkurven.

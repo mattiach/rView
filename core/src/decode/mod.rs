@@ -62,6 +62,8 @@ pub enum DecodeError {
     Corrupt(String),
     #[error("Image is too large ({w} x {h}); the limit is 2 gigapixels")]
     TooLarge { w: u32, h: u32 },
+    #[error("Not enough memory to open this image ({w} x {h}). Close other programs or images and try again.")]
+    NotEnoughMemory { w: u32, h: u32 },
     #[error("The {codec} codec is not installed. Get it from the Microsoft Store: {store_url}")]
     CodecMissing {
         codec: &'static str,
@@ -75,7 +77,7 @@ impl DecodeError {
         match self {
             DecodeError::Unsupported => 1,
             DecodeError::Corrupt(_) => 2,
-            DecodeError::TooLarge { .. } => 3,
+            DecodeError::TooLarge { .. } | DecodeError::NotEnoughMemory { .. } => 3,
             DecodeError::CodecMissing { .. } => 4,
         }
     }
@@ -93,6 +95,28 @@ pub(crate) fn check_size(w: u32, h: u32) -> Result<(), DecodeError> {
         return Err(DecodeError::TooLarge { w, h });
     }
     Ok(())
+}
+
+const MEMORY_MARGIN: u64 = 256 << 20;
+
+#[cfg(test)]
+thread_local! {
+    static AVAILABLE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+fn available_memory() -> Option<u64> {
+    #[cfg(test)]
+    if let Some(v) = AVAILABLE.get() {
+        return Some(v);
+    }
+    crate::cache::available_memory()
+}
+
+pub(crate) fn check_memory(w: u32, h: u32, bytes: u64) -> Result<(), DecodeError> {
+    match available_memory() {
+        Some(avail) if bytes.saturating_add(MEMORY_MARGIN) > avail => Err(DecodeError::NotEnoughMemory { w, h }),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -126,6 +150,18 @@ pub(crate) fn resolve_format(bytes: &[u8], ext_format: Option<Format>) -> Option
 }
 
 pub fn probe(bytes: &[u8], ext_format: Option<Format>) -> Option<Header> {
+    guarded(None, || probe_unguarded(bytes, ext_format))
+}
+
+fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(fallback)
+}
+
+pub(crate) fn internal_error() -> DecodeError {
+    DecodeError::Corrupt("The decoder stopped on an internal error".into())
+}
+
+fn probe_unguarded(bytes: &[u8], ext_format: Option<Format>) -> Option<Header> {
     let format = resolve_format(bytes, ext_format)?;
     let (w, h) = match format {
         Format::Jxl => jxl::probe(bytes)?,
@@ -143,6 +179,10 @@ pub fn probe(bytes: &[u8], ext_format: Option<Format>) -> Option<Header> {
 /// Reduced-cost preview for big files: JPEG via WIC DCT scaling to ≥ `min_side`, JPEG XL
 /// from the first progressive passes. `None` = no cheap preview for this format.
 pub fn decode_preview(bytes: &[u8], format: Format, min_side: u32) -> Option<DecodedImage> {
+    guarded(None, || decode_preview_unguarded(bytes, format, min_side))
+}
+
+fn decode_preview_unguarded(bytes: &[u8], format: Format, min_side: u32) -> Option<DecodedImage> {
     match format {
         Format::Jpeg => wic::decode_jpeg_scaled(bytes, min_side).ok(),
         Format::Jxl => jxl::decode_preview(bytes),
@@ -153,6 +193,14 @@ pub fn decode_preview(bytes: &[u8], format: Format, min_side: u32) -> Option<Dec
 /// Decode a whole file held in memory. `ext_format` comes from the file extension and is used
 /// only when the magic bytes are not recognised.
 pub fn decode(bytes: &[u8], ext_format: Option<Format>, opts: &DecodeOptions) -> Result<DecodedImage, DecodeError> {
+    guarded(Err(internal_error()), || decode_unguarded(bytes, ext_format, opts))
+}
+
+fn decode_unguarded(
+    bytes: &[u8],
+    ext_format: Option<Format>,
+    opts: &DecodeOptions,
+) -> Result<DecodedImage, DecodeError> {
     let format = resolve_format(bytes, ext_format).ok_or(DecodeError::Unsupported)?;
     match format {
         Format::Jxl => jxl::decode(bytes),
@@ -164,7 +212,7 @@ pub fn decode(bytes: &[u8], ext_format: Option<Format>, opts: &DecodeOptions) ->
         // Rust decoders first; WIC as fallback for exotic JPEG/TIFF/DDS and for CUR.
         Format::Jpeg | Format::Tiff | Format::Dds | Format::Cur => {
             image_rs::decode(bytes, format).or_else(|e| match e {
-                DecodeError::TooLarge { .. } => Err(e),
+                DecodeError::TooLarge { .. } | DecodeError::NotEnoughMemory { .. } => Err(e),
                 _ => wic::decode(bytes, format).map_err(|_| e),
             })
         }
@@ -209,4 +257,72 @@ pub(crate) fn expand_to_rgba<T: Copy>(src: &[T], ch: usize, opaque: T) -> Vec<T>
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_decoder_panic_is_an_error() {
+        let r: Result<DecodedImage, DecodeError> = guarded(Err(internal_error()), || panic!("decoder bug"));
+        assert!(matches!(r, Err(DecodeError::Corrupt(_))));
+        assert_eq!(guarded(None::<Header>, || panic!("probe bug")), None);
+        assert_eq!(guarded(Some(1), || Some(2)), Some(2), "no panic: the result itself");
+    }
+
+    fn with_available<T>(bytes: Option<u64>, f: impl FnOnce() -> T) -> T {
+        AVAILABLE.set(bytes);
+        let r = f();
+        AVAILABLE.set(None);
+        r
+    }
+
+    #[test]
+    fn refused_before_decoding_when_memory_is_short() {
+        let (w, h) = (2000u32, 1500u32);
+        let encode = |img: image::DynamicImage, f: image::ImageFormat| {
+            let mut b = Vec::new();
+            img.write_to(&mut std::io::Cursor::new(&mut b), f).unwrap();
+            b
+        };
+        let files = [
+            encode(image::RgbaImage::new(w, h).into(), image::ImageFormat::Png),
+            encode(image::RgbImage::new(w, h).into(), image::ImageFormat::Jpeg),
+        ];
+        let opts = DecodeOptions::default();
+        for bytes in &files {
+            let short = with_available(Some(MEMORY_MARGIN + (1 << 20)), || decode(bytes, None, &opts));
+            match short {
+                Err(e @ DecodeError::NotEnoughMemory { .. }) => assert_eq!(e.code(), 3),
+                other => panic!("expected NotEnoughMemory, got {:?}", other.map(|d| d.size)),
+            }
+            let enough = with_available(Some(MEMORY_MARGIN + (1 << 30)), || decode(bytes, None, &opts));
+            assert_eq!(enough.unwrap().size, SizeU { w, h });
+        }
+    }
+
+    #[test]
+    fn a_tiny_bilevel_png_is_refused_before_allocating() {
+        let side = 20000u32;
+        let mut file = Vec::new();
+        {
+            let mut e = png::Encoder::new(&mut file, side, side);
+            e.set_color(png::ColorType::Grayscale);
+            e.set_depth(png::BitDepth::One);
+            let mut writer = e.write_header().unwrap();
+            writer
+                .write_image_data(&vec![0u8; side as usize / 8 * side as usize])
+                .unwrap();
+            writer.finish().unwrap();
+        }
+        assert!(file.len() < 1 << 20, "{} bytes", file.len());
+        let r = with_available(Some(MEMORY_MARGIN + (3 << 29)), || {
+            decode(&file, None, &DecodeOptions::default()).map(|d| d.size)
+        });
+        assert!(
+            matches!(r, Err(DecodeError::NotEnoughMemory { w: 20000, h: 20000 })),
+            "{r:?}"
+        );
+    }
 }

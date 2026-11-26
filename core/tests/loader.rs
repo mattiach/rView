@@ -192,3 +192,30 @@ fn big_jpeg_preview_then_full_same_geometry() {
     assert!(!second.preview && (second.w, second.h) == (w, h) && second.full == (w, h));
     assert!(t_preview < t_full);
 }
+
+#[test]
+fn a_panic_in_a_job_is_an_error_and_the_loader_keeps_working() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let d = temp("panic");
+    let a = png(&d.0, "a.png", 64, 48);
+    let b = png(&d.0, "b.png", 32, 16);
+    let (tx, rx) = mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    let first = AtomicBool::new(true);
+    let l = Loader::new(2, 64 << 20, Options::default(), move |o| {
+        if first.swap(false, Ordering::SeqCst) {
+            panic!("bug while delivering");
+        }
+        let _ = tx.lock().unwrap().send(o);
+    });
+    l.request(1, 1, a.clone(), false, 1000, vec![]);
+    let o = recv(&rx);
+    assert!(o.result.is_err() && o.path == a && o.generation == 1);
+    wait_idle(&l);
+    for generation in 2..6 {
+        l.request(1, generation, b.clone(), true, 1000, vec![pre(&a, 1)]);
+        let o = recv(&rx);
+        assert!(o.result.is_ok() && o.generation == generation);
+    }
+    wait_idle(&l);
+}

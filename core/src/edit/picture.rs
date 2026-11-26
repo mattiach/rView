@@ -57,6 +57,10 @@ fn png_of(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
 }
 
 impl ImageData {
+    pub fn bytes(&self) -> usize {
+        self.rgba.len() + self.png.len()
+    }
+
     fn build(png: Vec<u8>, w: u32, h: u32, rgba: Vec<u8>) -> Arc<ImageData> {
         Arc::new(ImageData {
             id: hash(&png),

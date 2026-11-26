@@ -77,6 +77,7 @@ button-apply = Appliquer
 button-close = Fermer
 button-restore-defaults = Valeurs par défaut
 
+title-error = Erreur
 title-openurl = Ouvrir une image depuis une URL
 title-rename = Renommer
 title-delete = Supprimer
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Ouvrir une image depuis une URL
 openurl-label = URL de l'image :
 openurl-invalid = { $url } n'est ni une URL http ou https, ni une URL de données Base64.
+worker-failed = Une erreur interne a interrompu cette opération. Son résultat peut manquer ; le reste de rView continue de fonctionner.
+gpu-lost = Le périphérique graphique a cessé de fonctionner (par exemple après une mise à jour du pilote ou une réinitialisation de la carte graphique). rView va redémarrer et rouvrir les mêmes images.
 base64-failed =
     Impossible d'ouvrir l'image Base64 :
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = L'image ne peut pas être convertie sur elle-même. Choisi
 overwrite-confirm = Remplacer « { $name } » par l'image modifiée ?
 overwrite-detail = L'ancien fichier va dans la Corbeille : Restaurer l'original (menu Édition) le récupère.
 overwrite-jpeg-detail = Le JPEG est recompressé avec une certaine perte de qualité. L'ancien fichier va dans la Corbeille : Restaurer l'original (menu Édition) le récupère.
+overwrite-no-bin-detail = Cet emplacement n'a pas de Corbeille, ou le chemin est trop long pour elle : l'ancien fichier sera conservé à côté de l'image comme sauvegarde, et Restaurer l'original ne sera pas disponible.
+overwrite-jpeg-no-bin-detail = Le JPEG est recompressé avec une certaine perte de qualité. Cet emplacement n'a pas de Corbeille, ou le chemin est trop long pour elle : l'ancien fichier sera conservé à côté de l'image comme sauvegarde, et Restaurer l'original ne sera pas disponible.
+overwrite-backup-kept = L'image a été écrasée. L'ancien fichier n'est pas dans la Corbeille : il a été conservé sous « { $path } ». Restaurer l'original n'est pas disponible.
+overwrite-backup-unknown = L'image a été écrasée, mais l'ancien fichier n'a pas été retrouvé ensuite dans la Corbeille : Restaurer l'original n'est pas disponible. Cherchez « { $name } » dans la Corbeille.

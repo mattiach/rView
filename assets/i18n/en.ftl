@@ -89,6 +89,7 @@ button-restore-defaults = Restore Defaults
 
 ## Message box titles
 
+title-error = Error
 title-openurl = Open URL Link Image
 title-rename = Rename
 title-delete = Delete
@@ -126,6 +127,8 @@ rename-failed =
 openurl-title = Open URL Link Image
 openurl-label = URL Link Image:
 openurl-invalid = { $url } is not an http or https URL, or a Base64 data URL.
+worker-failed = An internal error stopped this operation. Its result may be missing; the rest of rView keeps working.
+gpu-lost = The graphics device stopped working (for example after a driver update or a reset of the graphics card). rView will restart and open the same images again.
 base64-failed =
     Can't open the Base64 image:
     { $reason }
@@ -509,3 +512,7 @@ convert-over-source = The image cannot be converted onto itself. Choose another 
 overwrite-confirm = Replace “{ $name }” with the edited image?
 overwrite-detail = The previous file goes to the Recycle Bin: Restore Original (Edit menu) brings it back.
 overwrite-jpeg-detail = JPEG is recompressed with some loss of quality. The previous file goes to the Recycle Bin: Restore Original (Edit menu) brings it back.
+overwrite-no-bin-detail = This location has no Recycle Bin, or the path is too long for it: the previous file will be kept next to the image as a backup, and Restore Original won't be available.
+overwrite-jpeg-no-bin-detail = JPEG is recompressed with some loss of quality. This location has no Recycle Bin, or the path is too long for it: the previous file will be kept next to the image as a backup, and Restore Original won't be available.
+overwrite-backup-kept = The image was overwritten. The previous file is not in the Recycle Bin: it was kept as “{ $path }”. Restore Original is not available.
+overwrite-backup-unknown = The image was overwritten, but the previous file could not be found in the Recycle Bin afterwards: Restore Original is not available. Look for “{ $name }” in the Recycle Bin.

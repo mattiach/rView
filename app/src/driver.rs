@@ -67,6 +67,7 @@ pub struct Observation {
     pub language: String,
     /// Last link the app would have opened in the browser.
     pub opened_url: Option<String>,
+    pub restart: Option<Vec<PathBuf>>,
     pub first_launch: bool,
     /// The active window's image → screen transform (pointer events at image points).
     pub screen_from_image: [f32; 6],
@@ -153,6 +154,7 @@ pub enum Step {
     MarkupRedact(RedactEdit),
     /// Change the style of the Markup selection as the Inspector does.
     MarkupStyle(Box<dyn Fn(&mut rv_core::edit::Style)>),
+    LoseGpu,
 }
 
 /// Changes a redaction's (mode, is an ellipse).
@@ -170,6 +172,7 @@ pub struct Driver {
     pub failures: Vec<String>,
     pub resume_at: Option<std::time::Instant>,
     pub until_started: Option<std::time::Instant>,
+    pub restore_started: Option<std::time::Instant>,
 }
 
 impl Driver {

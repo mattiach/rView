@@ -77,6 +77,7 @@ button-apply = Applica
 button-close = Chiudi
 button-restore-defaults = Ripristina predefiniti
 
+title-error = Errore
 title-openurl = Apri immagine da URL
 title-rename = Rinomina
 title-delete = Elimina
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Apri immagine da URL
 openurl-label = URL dell'immagine:
 openurl-invalid = { $url } non è un URL http o https, né un data URL Base64.
+worker-failed = Un errore interno ha interrotto questa operazione. Il suo risultato potrebbe mancare; il resto di rView continua a funzionare.
+gpu-lost = Il dispositivo grafico ha smesso di funzionare (ad esempio dopo un aggiornamento del driver o un reset della scheda grafica). rView si riavvierà e riaprirà le stesse immagini.
 base64-failed =
     Impossibile aprire l'immagine Base64:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = L'immagine non può essere convertita su se stessa. Scegli
 overwrite-confirm = Sostituire “{ $name }” con l'immagine modificata?
 overwrite-detail = Il file precedente va nel Cestino: Ripristina originale (menu Modifica) lo riporta indietro.
 overwrite-jpeg-detail = Il JPEG viene ricompresso con una certa perdita di qualità. Il file precedente va nel Cestino: Ripristina originale (menu Modifica) lo riporta indietro.
+overwrite-no-bin-detail = Questa posizione non ha un Cestino, o il percorso è troppo lungo per esso: il file precedente verrà conservato accanto all'immagine come copia di backup, e Ripristina originale non sarà disponibile.
+overwrite-jpeg-no-bin-detail = Il JPEG viene ricompresso con una certa perdita di qualità. Questa posizione non ha un Cestino, o il percorso è troppo lungo per esso: il file precedente verrà conservato accanto all'immagine come copia di backup, e Ripristina originale non sarà disponibile.
+overwrite-backup-kept = L'immagine è stata sovrascritta. Il file precedente non è nel Cestino: è stato conservato come “{ $path }”. Ripristina originale non è disponibile.
+overwrite-backup-unknown = L'immagine è stata sovrascritta, ma in seguito il file precedente non è stato trovato nel Cestino: Ripristina originale non è disponibile. Cerca “{ $name }” nel Cestino.

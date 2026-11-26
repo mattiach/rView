@@ -5,7 +5,7 @@
 use rview::render::Gpu;
 
 fn main() {
-    let gpu = Gpu::new(false).expect("gpu");
+    let gpu = Gpu::new(false, || {}).expect("gpu");
     let (w, h) = (6000u32, 4000u32);
     let rgba: Vec<u8> = (0..w * h * 4).map(|i| (i % 251) as u8).collect();
     for (name, mips) in [("24 MP upload", false), ("24 MP upload + mips", true)] {

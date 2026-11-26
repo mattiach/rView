@@ -3,6 +3,9 @@
 Measured on Windows 11 Pro 25H2, Ryzen 7 7800X3D, Radeon RX 7900 XT (plus the processor's integrated GPU),
 NVMe SSD, 2560×1440, with the release profile of the workspace (`lto = "thin"`,
 `codegen-units = 1`, `panic = "abort"`, `opt-level = 3`). Numbers on other hardware will differ.
+The release profile now uses `panic = "unwind"` (a panic in a decoder or a background task is reported as
+an error instead of ending the process); the numbers below were measured before that change and have not
+been measured again.
 
 ## Reproducing
 

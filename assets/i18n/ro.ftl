@@ -77,6 +77,7 @@ button-apply = Aplică
 button-close = Închide
 button-restore-defaults = Restaurează valorile implicite
 
+title-error = Eroare
 title-openurl = Deschide imagine de la URL
 title-rename = Redenumire
 title-delete = Ștergere
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Deschide imagine de la URL
 openurl-label = URL-ul imaginii:
 openurl-invalid = { $url } nu este un URL http sau https, nici un URL de date Base64.
+worker-failed = O eroare internă a oprit această operație. Rezultatul ei poate lipsi; restul rView continuă să funcționeze.
+gpu-lost = Dispozitivul grafic a încetat să funcționeze (de exemplu după o actualizare de driver sau o resetare a plăcii video). rView va reporni și va redeschide aceleași imagini.
 base64-failed =
     Imaginea Base64 nu poate fi deschisă:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Imaginea nu poate fi convertită peste ea însăși. Alege
 overwrite-confirm = Înlocuiești „{ $name }” cu imaginea editată?
 overwrite-detail = Fișierul anterior merge în Coșul de reciclare: Restaurează originalul (meniul Editare) îl readuce.
 overwrite-jpeg-detail = JPEG este recomprimat cu o oarecare pierdere de calitate. Fișierul anterior merge în Coșul de reciclare: Restaurează originalul (meniul Editare) îl readuce.
+overwrite-no-bin-detail = Această locație nu are Coș de reciclare sau calea este prea lungă pentru el: fișierul anterior va fi păstrat lângă imagine ca copie de rezervă, iar Restaurează originalul nu va fi disponibil.
+overwrite-jpeg-no-bin-detail = JPEG este recomprimat cu o oarecare pierdere de calitate. Această locație nu are Coș de reciclare sau calea este prea lungă pentru el: fișierul anterior va fi păstrat lângă imagine ca copie de rezervă, iar Restaurează originalul nu va fi disponibil.
+overwrite-backup-kept = Imaginea a fost suprascrisă. Fișierul anterior nu este în Coșul de reciclare: a fost păstrat ca „{ $path }”. Restaurează originalul nu este disponibil.
+overwrite-backup-unknown = Imaginea a fost suprascrisă, dar ulterior fișierul anterior nu a fost găsit în Coșul de reciclare: Restaurează originalul nu este disponibil. Caută „{ $name }” în Coșul de reciclare.

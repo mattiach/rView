@@ -97,6 +97,14 @@ impl<K: Hash + Eq + Clone, V: Clone> Lru<K, V> {
 
 /// Physical RAM in bytes (`GlobalMemoryStatusEx`), `None` if the call fails.
 pub fn physical_memory() -> Option<u64> {
+    memory_status().map(|m| m.ullTotalPhys)
+}
+
+pub fn available_memory() -> Option<u64> {
+    memory_status().map(|m| m.ullAvailPageFile)
+}
+
+fn memory_status() -> Option<windows::Win32::System::SystemInformation::MEMORYSTATUSEX> {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut m = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
@@ -104,7 +112,7 @@ pub fn physical_memory() -> Option<u64> {
     };
     // SAFETY: dwLength is set as required.
     unsafe { GlobalMemoryStatusEx(&mut m).ok()? };
-    Some(m.ullTotalPhys)
+    Some(m)
 }
 
 /// Budget for a preloading mode, never above 25 % of physical RAM.

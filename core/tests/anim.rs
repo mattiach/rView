@@ -143,26 +143,43 @@ fn finite_loop_count_stops_on_last_frame() {
 fn streaming_keeps_order_across_loops() {
     let t0 = Instant::now();
     // limit of 1 byte: nothing can be stored, the decoder loops and streams
-    let mut p = player(gif(Repeat::Infinite), Format::Gif, t0, Some(1));
+    let bytes = gif(Repeat::Infinite);
+    let mut p = player(bytes.clone(), Format::Gif, t0, Some(1));
     let mut seen = Vec::new();
+    let mut indexes = Vec::new();
     let mut now = t0;
     let deadline = Instant::now() + Duration::from_secs(20);
     while seen.len() < 7 {
         assert!(Instant::now() < deadline, "streaming stalled after {seen:?}");
         now += Duration::from_secs(1);
         match p.tick(now) {
-            Some(f) => seen.push(if px(&f, 6, 6) == BLUE {
-                'b'
-            } else if px(&f, 0, 0) == GREEN {
-                'g'
-            } else {
-                'r'
-            }),
+            Some(f) => {
+                seen.push(if px(&f, 6, 6) == BLUE {
+                    'b'
+                } else if px(&f, 0, 0) == GREEN {
+                    'g'
+                } else {
+                    'r'
+                });
+                indexes.push(p.index());
+                let (saved, _) = source_frame(&bytes, Format::Gif, p.index()).unwrap();
+                let i = (6 * 8 + 6) * 4;
+                assert_eq!(
+                    saved.rgba[i..i + 4],
+                    f.rgba[i..i + 4],
+                    "Copy / Save Frame As take the frame on screen"
+                );
+            }
             None => std::thread::sleep(Duration::from_millis(2)),
         }
     }
     assert!(p.is_streaming());
     assert_eq!(seen.iter().collect::<String>(), "bgrbgrb");
+    assert_eq!(
+        indexes,
+        [1, 2, 0, 1, 2, 0, 1],
+        "index of the frame on screen across loops"
+    );
     assert_eq!(p.frame_count(), None, "nothing stored");
 }
 
@@ -230,4 +247,24 @@ fn previous_frame_steps_back_and_wraps() {
     assert_eq!(p.index(), n - 2);
     p.next_frame(t0).unwrap();
     assert_eq!(p.index(), n - 1);
+}
+
+#[test]
+fn a_panic_in_the_decoder_thread_stops_playback_with_an_error() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let first = AtomicBool::new(true);
+    let wake = Arc::new(move || {
+        if first.swap(false, Ordering::SeqCst) {
+            panic!("bug in the decoder thread");
+        }
+    });
+    let t0 = Instant::now();
+    let mut p = Player::spawn(gif(Repeat::Infinite), Format::Gif, ViewSpace::Srgb, t0, wake);
+    let t = Instant::now();
+    while p.error.is_none() {
+        let _ = p.next_due();
+        assert!(t.elapsed() < Duration::from_secs(20), "no error reported");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(p.next_due(), None, "playback stopped");
 }

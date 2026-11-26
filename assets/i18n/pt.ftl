@@ -77,6 +77,7 @@ button-apply = Aplicar
 button-close = Fechar
 button-restore-defaults = Restaurar padrões
 
+title-error = Erro
 title-openurl = Abrir imagem de URL
 title-rename = Renomear
 title-delete = Excluir
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Abrir imagem de URL
 openurl-label = URL da imagem:
 openurl-invalid = { $url } não é uma URL http ou https, nem uma URL de dados Base64.
+worker-failed = Um erro interno interrompeu esta operação. O resultado pode estar faltando; o restante do rView continua funcionando.
+gpu-lost = O dispositivo gráfico parou de funcionar (por exemplo, após uma atualização de driver ou uma redefinição da placa de vídeo). O rView será reiniciado e abrirá as mesmas imagens novamente.
 base64-failed =
     Não é possível abrir a imagem Base64:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = A imagem não pode ser convertida sobre si mesma. Escolha 
 overwrite-confirm = Substituir “{ $name }” pela imagem editada?
 overwrite-detail = O arquivo anterior vai para a Lixeira: Restaurar original (menu Editar) o traz de volta.
 overwrite-jpeg-detail = O JPEG é recomprimido com alguma perda de qualidade. O arquivo anterior vai para a Lixeira: Restaurar original (menu Editar) o traz de volta.
+overwrite-no-bin-detail = Este local não tem Lixeira, ou o caminho é longo demais para ela: o arquivo anterior será mantido ao lado da imagem como cópia de segurança, e Restaurar original não estará disponível.
+overwrite-jpeg-no-bin-detail = O JPEG é recomprimido com alguma perda de qualidade. Este local não tem Lixeira, ou o caminho é longo demais para ela: o arquivo anterior será mantido ao lado da imagem como cópia de segurança, e Restaurar original não estará disponível.
+overwrite-backup-kept = A imagem foi sobrescrita. O arquivo anterior não está na Lixeira: ele foi mantido como “{ $path }”. Restaurar original não está disponível.
+overwrite-backup-unknown = A imagem foi sobrescrita, mas depois o arquivo anterior não foi encontrado na Lixeira: Restaurar original não está disponível. Procure “{ $name }” na Lixeira.

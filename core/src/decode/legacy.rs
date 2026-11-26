@@ -2,7 +2,7 @@
 //! crate: parsed here, bounded like every other decoder (size checked from the header before any
 //! allocation, never a panic on malformed input). Output: RGBA8, sRGB, no ICC/EXIF.
 
-use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_size, corrupt};
+use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_memory, check_size, corrupt};
 use crate::formats::Format;
 
 fn image(format: Format, w: u32, h: u32, rgba: Vec<u8>) -> DecodedImage {
@@ -67,6 +67,7 @@ pub fn probe(bytes: &[u8], format: Format) -> Option<(u32, u32)> {
 fn wbmp(b: &[u8]) -> Result<DecodedImage, DecodeError> {
     let (w, h, at) = wbmp_header(b).ok_or_else(|| corrupt("Not a WBMP image"))?;
     check_size(w, h)?;
+    check_memory(w, h, w as u64 * h as u64 * 4)?;
     let row = (w as usize).div_ceil(8);
     let data = b
         .get(at..)
@@ -102,11 +103,17 @@ fn xbm(b: &[u8]) -> Result<DecodedImage, DecodeError> {
     let text = std::str::from_utf8(b).map_err(|_| corrupt("XBM is not text"))?;
     let (w, h) = xbm_size(text).ok_or_else(|| corrupt("XBM without width/height"))?;
     check_size(w, h)?;
+    check_memory(w, h, w as u64 * h as u64 * 4)?;
     let body = text
         .find('{')
         .and_then(|a| text[a + 1..].find('}').map(|z| &text[a + 1..a + 1 + z]))
         .ok_or_else(|| corrupt("XBM without data"))?;
-    let row = (w as usize).div_ceil(8);
+    let x10 = text.split('{').next().is_some_and(|decl| decl.contains("short"));
+    let row = if x10 {
+        (w as usize).div_ceil(16) * 2
+    } else {
+        (w as usize).div_ceil(8)
+    };
     let need = row * h as usize;
     let mut bytes = Vec::with_capacity(need.min(1 << 24));
     for tok in body.split(',').map(str::trim).filter(|t| !t.is_empty()) {
@@ -117,7 +124,7 @@ fn xbm(b: &[u8]) -> Result<DecodedImage, DecodeError> {
             .unwrap_or_else(|| tok.parse())
             .map_err(|_| corrupt(format!("XBM value {tok:?}")))?;
         // X10 files use 16-bit values: two bytes, low first
-        if v > 0xFF {
+        if x10 || v > 0xFF {
             bytes.extend_from_slice(&[v as u8, (v >> 8) as u8]);
         } else {
             bytes.push(v as u8);
@@ -202,7 +209,8 @@ fn xpm_color(spec: &str) -> Option<[u8; 4]> {
     }
     if let Some(h) = s.strip_prefix('#') {
         let n = h.len() / 3;
-        if h.len() % 3 != 0 || !(1..=4).contains(&n) {
+        // sliced by byte below: a non-ASCII char could be cut in the middle
+        if !h.is_ascii() || h.len() % 3 != 0 || !(1..=4).contains(&n) {
             return None;
         }
         let ch = |i: usize| u32::from_str_radix(&h[i * n..(i + 1) * n], 16).ok();
@@ -238,6 +246,7 @@ fn xpm(b: &[u8]) -> Result<DecodedImage, DecodeError> {
         .and_then(|s| xpm_values(s))
         .ok_or_else(|| corrupt("XPM without a valid header"))?;
     check_size(w, h)?;
+    check_memory(w, h, w as u64 * h as u64 * 4)?;
     if strings.len() < 1 + n + h as usize {
         return Err(corrupt("XPM is truncated"));
     }
@@ -329,6 +338,24 @@ mod tests {
         assert_eq!(&p[4..8], &[255, 255, 255, 255]);
         assert_eq!(&p[32..36], &[0, 0, 0, 255], "pixel 8 = bit 0 of the second byte");
         assert!(xbm(b"#define a_width 8\n#define a_height 9\nstatic char a[] = { 0x00 };").is_err());
+        let row = |d: &DecodedImage, y: usize| -> String {
+            let p = px(d);
+            (0..d.size.w as usize)
+                .map(|x| ['.', '#'][usize::from(p[(y * d.size.w as usize + x) * 4] == 0)])
+                .collect()
+        };
+        let d = xbm(b"#define x_width 16\n#define x_height 2\nstatic short x_bits[] = { 0x0001, 0x0080 };").unwrap();
+        assert_eq!(
+            row(&d, 0),
+            "#...............",
+            "X10: a short below 0x100 is still two bytes"
+        );
+        assert_eq!(row(&d, 1), ".......#........");
+        let d =
+            xbm(b"#define x_width 17\n#define x_height 2\nstatic short x_bits[] = { 0x0001, 0x0001, 0x0002, 0x0000 };")
+                .unwrap();
+        assert_eq!(row(&d, 0), "#...............#", "X10: rows padded to 16 bits");
+        assert_eq!(row(&d, 1), ".#...............");
         assert_eq!(Format::sniff(t), Some(Format::Xbm));
     }
 
@@ -358,9 +385,15 @@ mod tests {
                 let mut v = seed.to_vec();
                 for _ in 0..1 + rnd() % 4 {
                     let i = rnd() % v.len().max(1);
-                    match rnd() % 3 {
+                    match rnd() % 4 {
                         0 if !v.is_empty() => v[i] = rnd() as u8,
                         1 if !v.is_empty() => v.truncate(i),
+                        // a whole multi-byte char: the text stays valid UTF-8 (when `i` is a
+                        // boundary), so the parsers see it instead of rejecting the file
+                        2 => {
+                            let at = i.min(v.len());
+                            v.splice(at..at, ["é", "€", "𝄞"][rnd() % 3].bytes());
+                        }
                         _ => v.insert(i.min(v.len()), b"0123456789 ,\"#x"[rnd() % 15]),
                     }
                 }
@@ -387,5 +420,8 @@ mod tests {
             "undefined colour"
         );
         assert!(xpm(b"/* XPM */ \"99999 99999 1 1\"").is_err());
+        // a non-ASCII "hex" colour: unknown (black), not a panic on a byte slice inside 'é'
+        let d = xpm("/* XPM */ \"1 1 1 1\", \". c #a\u{e9}aaa\", \".\"".as_bytes()).unwrap();
+        assert_eq!(px(&d), [0, 0, 0, 255]);
     }
 }

@@ -14,7 +14,7 @@ Issues and pull requests are welcome. How the code is organised: [ARCHITECTURE.m
 | Command | What it does |
 | --- | --- |
 | `cargo run -p rview -- <file or folder>` | Debug build, optionally opening a file or folder |
-| `cargo build --release -p rview` | `target\release\rview.exe` (portable, ~23 MB) |
+| `cargo build --release -p rview` | `target\release\rview.exe` (portable, ~28 MB) |
 | `iscc dist\win\rview.iss` | Installer in `target\installer`, after the release build |
 
 The logo is `assets/icon/rview.png`. The build turns it into a 16–256 px icon, embeds it in `rview.exe` and

@@ -77,6 +77,7 @@ button-apply = Zastosuj
 button-close = Zamknij
 button-restore-defaults = Przywróć domyślne
 
+title-error = Błąd
 title-openurl = Otwórz obraz z URL
 title-rename = Zmień nazwę
 title-delete = Usuń
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Otwórz obraz z URL
 openurl-label = Adres URL obrazu:
 openurl-invalid = { $url } nie jest adresem http ani https, ani adresem danych Base64.
+worker-failed = Błąd wewnętrzny przerwał tę operację. Może brakować jej wyniku; reszta rView działa dalej.
+gpu-lost = Urządzenie graficzne przestało działać (na przykład po aktualizacji sterownika lub resecie karty graficznej). rView uruchomi się ponownie i otworzy te same obrazy.
 base64-failed =
     Nie można otworzyć obrazu Base64:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Obrazu nie można przekonwertować na niego samego. Wybier
 overwrite-confirm = Zastąpić „{ $name }” edytowanym obrazem?
 overwrite-detail = Poprzedni plik trafia do Kosza: Przywróć oryginał (menu Edycja) go odzyskuje.
 overwrite-jpeg-detail = JPEG jest ponownie kompresowany z pewną utratą jakości. Poprzedni plik trafia do Kosza: Przywróć oryginał (menu Edycja) go odzyskuje.
+overwrite-no-bin-detail = Ta lokalizacja nie ma Kosza albo ścieżka jest dla niego za długa: poprzedni plik zostanie zachowany obok obrazu jako kopia zapasowa, a Przywróć oryginał nie będzie dostępne.
+overwrite-jpeg-no-bin-detail = JPEG jest ponownie kompresowany z pewną utratą jakości. Ta lokalizacja nie ma Kosza albo ścieżka jest dla niego za długa: poprzedni plik zostanie zachowany obok obrazu jako kopia zapasowa, a Przywróć oryginał nie będzie dostępne.
+overwrite-backup-kept = Obraz został zastąpiony. Poprzedniego pliku nie ma w Koszu: zachowano go jako „{ $path }”. Przywróć oryginał jest niedostępne.
+overwrite-backup-unknown = Obraz został zastąpiony, ale później nie znaleziono poprzedniego pliku w Koszu: Przywróć oryginał jest niedostępne. Poszukaj „{ $name }” w Koszu.

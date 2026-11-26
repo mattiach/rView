@@ -77,6 +77,7 @@ button-apply = Uporabi
 button-close = Zapri
 button-restore-defaults = Obnovi privzete
 
+title-error = Napaka
 title-openurl = Odpri sliko z URL-ja
 title-rename = Preimenuj
 title-delete = Izbriši
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Odpri sliko z URL-ja
 openurl-label = URL slike:
 openurl-invalid = { $url } ni naslov http ali https niti podatkovni URL Base64.
+worker-failed = Notranja napaka je ustavila to operacijo. Njen rezultat morda manjka; preostali del rView deluje naprej.
+gpu-lost = Grafična naprava je prenehala delovati (na primer po posodobitvi gonilnika ali ponastavitvi grafične kartice). rView se bo znova zagnal in znova odprl iste slike.
 base64-failed =
     Slike Base64 ni mogoče odpreti:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Slike ni mogoče pretvoriti same vase. Izberite drugo ime.
 overwrite-confirm = Želite »{ $name }« nadomestiti z urejeno sliko?
 overwrite-detail = Prejšnja datoteka gre v Koš: Obnovi izvirnik (meni Urejanje) jo vrne.
 overwrite-jpeg-detail = JPEG se znova stisne z nekaj izgube kakovosti. Prejšnja datoteka gre v Koš: Obnovi izvirnik (meni Urejanje) jo vrne.
+overwrite-no-bin-detail = To mesto nima Koša ali pa je pot zanj predolga: prejšnja datoteka bo ohranjena poleg slike kot varnostna kopija, Obnovi izvirnik pa ne bo na voljo.
+overwrite-jpeg-no-bin-detail = JPEG se znova stisne z nekaj izgube kakovosti. To mesto nima Koša ali pa je pot zanj predolga: prejšnja datoteka bo ohranjena poleg slike kot varnostna kopija, Obnovi izvirnik pa ne bo na voljo.
+overwrite-backup-kept = Slika je bila prepisana. Prejšnje datoteke ni v Košu: ohranjena je kot »{ $path }«. Obnovi izvirnik ni na voljo.
+overwrite-backup-unknown = Slika je bila prepisana, vendar prejšnje datoteke pozneje ni bilo mogoče najti v Košu: Obnovi izvirnik ni na voljo. Poiščite »{ $name }« v Košu.

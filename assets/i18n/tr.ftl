@@ -77,6 +77,7 @@ button-apply = Uygula
 button-close = Kapat
 button-restore-defaults = Varsayılanları geri yükle
 
+title-error = Hata
 title-openurl = URL'den görüntü aç
 title-rename = Yeniden adlandır
 title-delete = Sil
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = URL'den görüntü aç
 openurl-label = Görüntü URL'si:
 openurl-invalid = { $url } bir http veya https URL'si ya da Base64 veri URL'si değil.
+worker-failed = Bir iç hata bu işlemi durdurdu. Sonucu eksik olabilir; rView'un geri kalanı çalışmaya devam ediyor.
+gpu-lost = Grafik aygıtı çalışmayı durdurdu (örneğin bir sürücü güncellemesinden veya grafik kartının sıfırlanmasından sonra). rView yeniden başlatılacak ve aynı görüntüleri yeniden açacak.
 base64-failed =
     Base64 görüntüsü açılamıyor:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Görüntü kendi üzerine dönüştürülemez. Başka bir 
 overwrite-confirm = “{ $name }” düzenlenmiş görüntüyle değiştirilsin mi?
 overwrite-detail = Önceki dosya Geri Dönüşüm Kutusu'na gider: Özgünü geri yükle (Düzen menüsü) onu geri getirir.
 overwrite-jpeg-detail = JPEG bir miktar kalite kaybıyla yeniden sıkıştırılır. Önceki dosya Geri Dönüşüm Kutusu'na gider: Özgünü geri yükle (Düzen menüsü) onu geri getirir.
+overwrite-no-bin-detail = Bu konumda Geri Dönüşüm Kutusu yok veya yol onun için fazla uzun: önceki dosya yedek olarak görüntünün yanında tutulacak ve Özgünü geri yükle kullanılamayacak.
+overwrite-jpeg-no-bin-detail = JPEG bir miktar kalite kaybıyla yeniden sıkıştırılır. Bu konumda Geri Dönüşüm Kutusu yok veya yol onun için fazla uzun: önceki dosya yedek olarak görüntünün yanında tutulacak ve Özgünü geri yükle kullanılamayacak.
+overwrite-backup-kept = Görüntünün üzerine yazıldı. Önceki dosya Geri Dönüşüm Kutusu'nda değil: “{ $path }” olarak tutuldu. Özgünü geri yükle kullanılamıyor.
+overwrite-backup-unknown = Görüntünün üzerine yazıldı, ancak önceki dosya daha sonra Geri Dönüşüm Kutusu'nda bulunamadı: Özgünü geri yükle kullanılamıyor. Geri Dönüşüm Kutusu'nda “{ $name }” dosyasını arayın.

@@ -134,6 +134,24 @@ fn rule3_entries() {
     assert!(read(&case("duplicate")).is_err(), "duplicate names accepted");
 }
 
+/// An original named like an image whose bytes are a project: refused by its content. Before, the
+/// decoder read the inner project, and so on, until a ~330 KB file overflowed the stack.
+#[test]
+fn nested_project_refused_by_content() {
+    let doc = DocState::new(W, H);
+    let mut bytes = tiny_png(W, H);
+    for _ in 0..1000 {
+        bytes = project::write(&doc, &bytes, "photo.png", rv_core::formats::Format::Png).unwrap();
+    }
+    assert!(matches!(read(&bytes), Err(ProjectError::Unsupported(_))));
+    // the loader's workers have the default stack, as this thread
+    let r = std::thread::spawn(move || {
+        rv_core::decode::decode(&bytes, Some(rv_core::formats::Format::Png), &DecodeOptions::default()).is_err()
+    })
+    .join();
+    assert!(r.unwrap(), "a nested project must be an error, not a crash");
+}
+
 // ---- rule 4: decompressed sizes, not trusting the headers
 #[test]
 fn rule4_size_limits() {

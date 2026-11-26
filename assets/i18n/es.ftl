@@ -77,6 +77,7 @@ button-apply = Aplicar
 button-close = Cerrar
 button-restore-defaults = Restaurar valores predeterminados
 
+title-error = Error
 title-openurl = Abrir imagen desde URL
 title-rename = Cambiar nombre
 title-delete = Eliminar
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Abrir imagen desde URL
 openurl-label = URL de la imagen:
 openurl-invalid = { $url } no es una URL http o https ni una URL de datos Base64.
+worker-failed = Un error interno detuvo esta operación. Puede que falte su resultado; el resto de rView sigue funcionando.
+gpu-lost = El dispositivo gráfico dejó de funcionar (por ejemplo, tras una actualización del controlador o un reinicio de la tarjeta gráfica). rView se reiniciará y volverá a abrir las mismas imágenes.
 base64-failed =
     No se puede abrir la imagen Base64:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = La imagen no se puede convertir sobre sí misma. Elige otr
 overwrite-confirm = ¿Reemplazar «{ $name }» con la imagen editada?
 overwrite-detail = El archivo anterior va a la Papelera de reciclaje: Restaurar original (menú Edición) lo recupera.
 overwrite-jpeg-detail = El JPEG se vuelve a comprimir con cierta pérdida de calidad. El archivo anterior va a la Papelera de reciclaje: Restaurar original (menú Edición) lo recupera.
+overwrite-no-bin-detail = Esta ubicación no tiene Papelera de reciclaje, o la ruta es demasiado larga para ella: el archivo anterior se conservará junto a la imagen como copia de seguridad y Restaurar original no estará disponible.
+overwrite-jpeg-no-bin-detail = El JPEG se vuelve a comprimir con cierta pérdida de calidad. Esta ubicación no tiene Papelera de reciclaje, o la ruta es demasiado larga para ella: el archivo anterior se conservará junto a la imagen como copia de seguridad y Restaurar original no estará disponible.
+overwrite-backup-kept = La imagen se sobrescribió. El archivo anterior no está en la Papelera de reciclaje: se conservó como «{ $path }». Restaurar original no está disponible.
+overwrite-backup-unknown = La imagen se sobrescribió, pero después no se encontró el archivo anterior en la Papelera de reciclaje: Restaurar original no está disponible. Busque «{ $name }» en la Papelera de reciclaje.

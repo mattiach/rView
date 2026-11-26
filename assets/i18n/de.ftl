@@ -77,6 +77,7 @@ button-apply = Übernehmen
 button-close = Schließen
 button-restore-defaults = Standard wiederherstellen
 
+title-error = Fehler
 title-openurl = Bild von URL öffnen
 title-rename = Umbenennen
 title-delete = Löschen
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Bild von URL öffnen
 openurl-label = Bild-URL:
 openurl-invalid = { $url } ist weder eine http- oder https-URL noch eine Base64-Daten-URL.
+worker-failed = Ein interner Fehler hat diesen Vorgang abgebrochen. Sein Ergebnis fehlt möglicherweise; der Rest von rView funktioniert weiter.
+gpu-lost = Das Grafikgerät funktioniert nicht mehr (zum Beispiel nach einem Treiberupdate oder einem Zurücksetzen der Grafikkarte). rView wird neu gestartet und öffnet dieselben Bilder wieder.
 base64-failed =
     Das Base64-Bild kann nicht geöffnet werden:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Das Bild kann nicht in sich selbst konvertiert werden. Wä
 overwrite-confirm = „{ $name }“ durch das bearbeitete Bild ersetzen?
 overwrite-detail = Die vorherige Datei kommt in den Papierkorb: „Original wiederherstellen“ (Menü Bearbeiten) holt sie zurück.
 overwrite-jpeg-detail = JPEG wird mit etwas Qualitätsverlust neu komprimiert. Die vorherige Datei kommt in den Papierkorb: „Original wiederherstellen“ (Menü Bearbeiten) holt sie zurück.
+overwrite-no-bin-detail = An diesem Ort gibt es keinen Papierkorb, oder der Pfad ist dafür zu lang: Die vorherige Datei wird als Sicherung neben dem Bild aufbewahrt, und „Original wiederherstellen“ ist nicht verfügbar.
+overwrite-jpeg-no-bin-detail = JPEG wird mit etwas Qualitätsverlust neu komprimiert. An diesem Ort gibt es keinen Papierkorb, oder der Pfad ist dafür zu lang: Die vorherige Datei wird als Sicherung neben dem Bild aufbewahrt, und „Original wiederherstellen“ ist nicht verfügbar.
+overwrite-backup-kept = Das Bild wurde überschrieben. Die vorherige Datei ist nicht im Papierkorb: Sie wurde als „{ $path }“ aufbewahrt. „Original wiederherstellen“ ist nicht verfügbar.
+overwrite-backup-unknown = Das Bild wurde überschrieben, aber die vorherige Datei wurde danach nicht im Papierkorb gefunden: „Original wiederherstellen“ ist nicht verfügbar. Suchen Sie im Papierkorb nach „{ $name }“.

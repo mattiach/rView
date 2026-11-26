@@ -77,6 +77,7 @@ button-apply = Použít
 button-close = Zavřít
 button-restore-defaults = Obnovit výchozí
 
+title-error = Chyba
 title-openurl = Otevřít obrázek z URL
 title-rename = Přejmenovat
 title-delete = Odstranit
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Otevřít obrázek z URL
 openurl-label = URL obrázku:
 openurl-invalid = { $url } není adresa http ani https, ani datová adresa Base64.
+worker-failed = Tuto operaci zastavila vnitřní chyba. Její výsledek může chybět; zbytek rView funguje dál.
+gpu-lost = Grafické zařízení přestalo fungovat (například po aktualizaci ovladače nebo resetu grafické karty). rView se restartuje a znovu otevře stejné obrázky.
 base64-failed =
     Obrázek Base64 nelze otevřít:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Obrázek nelze převést sám na sebe. Zvolte jiný název
 overwrite-confirm = Nahradit „{ $name }“ upraveným obrázkem?
 overwrite-detail = Předchozí soubor se přesune do Koše: Obnovit originál (nabídka Úpravy) jej vrátí.
 overwrite-jpeg-detail = JPEG se znovu komprimuje s určitou ztrátou kvality. Předchozí soubor se přesune do Koše: Obnovit originál (nabídka Úpravy) jej vrátí.
+overwrite-no-bin-detail = Toto umístění nemá Koš nebo je cesta pro něj příliš dlouhá: předchozí soubor zůstane vedle obrázku jako záloha a Obnovit originál nebude k dispozici.
+overwrite-jpeg-no-bin-detail = JPEG se znovu komprimuje s určitou ztrátou kvality. Toto umístění nemá Koš nebo je cesta pro něj příliš dlouhá: předchozí soubor zůstane vedle obrázku jako záloha a Obnovit originál nebude k dispozici.
+overwrite-backup-kept = Obrázek byl přepsán. Předchozí soubor není v Koši: byl ponechán jako „{ $path }“. Obnovit originál není k dispozici.
+overwrite-backup-unknown = Obrázek byl přepsán, ale předchozí soubor se poté v Koši nepodařilo najít: Obnovit originál není k dispozici. Vyhledejte „{ $name }“ v Koši.

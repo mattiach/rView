@@ -44,7 +44,7 @@ pub enum Filter {
 
 impl Gpu {
     /// Runs on a background thread. On DX12 every adapter can present: no surface needed.
-    pub fn new(software: bool) -> anyhow::Result<Gpu> {
+    pub fn new(software: bool, on_lost: impl Fn() + Send + 'static) -> anyhow::Result<Gpu> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::DX12,
             // Indirect-call validation (on by default, also in release builds) compiles compute
@@ -84,6 +84,11 @@ impl Gpu {
             required_limits,
             ..Default::default()
         }))?;
+        device.on_uncaptured_error(std::sync::Arc::new(|e| log::error!("wgpu: {e}")));
+        device.set_device_lost_callback(move |reason, message| {
+            log::error!("GPU device lost ({reason:?}): {message}");
+            on_lost();
+        });
         let max_tex = device.limits().max_texture_dimension_2d;
         let shader = device.create_shader_module(wgpu::include_wgsl!("image.wgsl"));
 
@@ -585,5 +590,18 @@ pub fn choose_filter(s: &rv_core::settings::Settings, scale: f32, has_mips: bool
         Filter::LinearMip
     } else {
         Filter::Linear
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_gpu_validation_error_is_logged_not_fatal() {
+        let gpu = super::Gpu::new(true, || {}).expect("WARP adapter");
+        let invalid = gpu.create_texture(0, 0, false);
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        drop(invalid);
+        let valid = gpu.create_texture(4, 4, false);
+        assert_eq!(valid.width(), 4, "the device keeps working after the error");
     }
 }

@@ -77,6 +77,7 @@ button-apply = Käytä
 button-close = Sulje
 button-restore-defaults = Palauta oletukset
 
+title-error = Virhe
 title-openurl = Avaa kuva URL-osoitteesta
 title-rename = Nimeä uudelleen
 title-delete = Poista
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Avaa kuva URL-osoitteesta
 openurl-label = Kuvan URL-osoite:
 openurl-invalid = { $url } ei ole http- tai https-osoite eikä Base64-data-URL.
+worker-failed = Sisäinen virhe keskeytti tämän toiminnon. Sen tulos voi puuttua; muu rView toimii edelleen.
+gpu-lost = Näytönohjain lakkasi toimimasta (esimerkiksi ohjainpäivityksen tai näytönohjaimen nollauksen jälkeen). rView käynnistyy uudelleen ja avaa samat kuvat uudelleen.
 base64-failed =
     Base64-kuvaa ei voi avata:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Kuvaa ei voi muuntaa itsensä päälle. Valitse toinen nim
 overwrite-confirm = Korvataanko ”{ $name }” muokatulla kuvalla?
 overwrite-detail = Aiempi tiedosto siirtyy roskakoriin: Palauta alkuperäinen (Muokkaa-valikko) tuo sen takaisin.
 overwrite-jpeg-detail = JPEG pakataan uudelleen hieman laatua menettäen. Aiempi tiedosto siirtyy roskakoriin: Palauta alkuperäinen (Muokkaa-valikko) tuo sen takaisin.
+overwrite-no-bin-detail = Tässä sijainnissa ei ole roskakoria tai polku on sille liian pitkä: aiempi tiedosto säilytetään kuvan vieressä varmuuskopiona, eikä Palauta alkuperäinen ole käytettävissä.
+overwrite-jpeg-no-bin-detail = JPEG pakataan uudelleen hieman laatua menettäen. Tässä sijainnissa ei ole roskakoria tai polku on sille liian pitkä: aiempi tiedosto säilytetään kuvan vieressä varmuuskopiona, eikä Palauta alkuperäinen ole käytettävissä.
+overwrite-backup-kept = Kuva korvattiin. Aiempi tiedosto ei ole roskakorissa: se säilytettiin nimellä ”{ $path }”. Palauta alkuperäinen ei ole käytettävissä.
+overwrite-backup-unknown = Kuva korvattiin, mutta aiempaa tiedostoa ei sen jälkeen löytynyt roskakorista: Palauta alkuperäinen ei ole käytettävissä. Etsi roskakorista ”{ $name }”.

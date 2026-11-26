@@ -65,11 +65,8 @@ impl Config {
 
 /// A folder opens its first compatible file; `file://` URLs become paths.
 fn resolve_arg(a: std::ffi::OsString) -> Option<PathBuf> {
-    let p = match a
-        .to_str()
-        .and_then(|s| s.strip_prefix("file:///").or_else(|| s.strip_prefix("file://")))
-    {
-        Some(rest) => PathBuf::from(percent_decode(rest)),
+    let p = match a.to_str().and_then(|s| s.strip_prefix("file://")) {
+        Some(rest) => PathBuf::from(file_url_path(&percent_decode(rest))),
         None => PathBuf::from(a),
     };
     if p.is_dir() {
@@ -78,6 +75,20 @@ fn resolve_arg(a: std::ffi::OsString) -> Option<PathBuf> {
             .next();
     }
     Some(p)
+}
+
+fn file_url_path(rest: &str) -> String {
+    let rest = rest
+        .strip_prefix("localhost")
+        .filter(|r| r.starts_with('/'))
+        .unwrap_or(rest);
+    let unc = |s: &str| format!(r"\\{}", s.trim_start_matches('/').replace('/', "\\"));
+    match rest.strip_prefix('/') {
+        Some(local) if local.starts_with('/') => unc(local),
+        Some(local) => local.to_string(),
+        None if rest.get(1..2) == Some(":") => rest.to_string(),
+        None => unc(rest),
+    }
 }
 
 fn percent_decode(s: &str) -> String {
@@ -151,5 +162,15 @@ mod tests {
     fn file_url_decoding() {
         assert_eq!(percent_decode("C:/a%20b/%C3%A8.png"), "C:/a b/è.png");
         assert_eq!(percent_decode("100%"), "100%");
+        for (url, path) in [
+            ("file:///C:/Foto/a.png", "C:/Foto/a.png"),
+            ("file://localhost/C:/Foto/a.png", "C:/Foto/a.png"),
+            ("file://C:/Foto/a.png", "C:/Foto/a.png"),
+            ("file://server/share/a%20b.png", r"\\server\share\a b.png"),
+            ("file:////server/share/a.png", r"\\server\share\a.png"),
+        ] {
+            let rest = url.strip_prefix("file://").unwrap();
+            assert_eq!(file_url_path(&percent_decode(rest)), path, "{url}");
+        }
     }
 }

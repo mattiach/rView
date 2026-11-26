@@ -77,6 +77,7 @@ button-apply = Anvend
 button-close = Luk
 button-restore-defaults = Gendan standarder
 
+title-error = Fejl
 title-openurl = Åbn billede fra URL
 title-rename = Omdøb
 title-delete = Slet
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Åbn billede fra URL
 openurl-label = Billedets URL:
 openurl-invalid = { $url } er hverken en http- eller https-URL eller en Base64-data-URL.
+worker-failed = En intern fejl stoppede denne handling. Dens resultat kan mangle; resten af rView fungerer fortsat.
+gpu-lost = Grafikenheden holdt op med at virke (f.eks. efter en driveropdatering eller en nulstilling af grafikkortet). rView genstarter og åbner de samme billeder igen.
 base64-failed =
     Kan ikke åbne Base64-billedet:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Billedet kan ikke konverteres oven i sig selv. Vælg et an
 overwrite-confirm = Erstat “{ $name }” med det redigerede billede?
 overwrite-detail = Den tidligere fil lægges i papirkurven: Gendan original (menuen Rediger) henter den tilbage.
 overwrite-jpeg-detail = JPEG komprimeres igen med et vist kvalitetstab. Den tidligere fil lægges i papirkurven: Gendan original (menuen Rediger) henter den tilbage.
+overwrite-no-bin-detail = Denne placering har ingen papirkurv, eller stien er for lang til den: den tidligere fil gemmes ved siden af billedet som sikkerhedskopi, og Gendan original vil ikke være tilgængelig.
+overwrite-jpeg-no-bin-detail = JPEG komprimeres igen med et vist kvalitetstab. Denne placering har ingen papirkurv, eller stien er for lang til den: den tidligere fil gemmes ved siden af billedet som sikkerhedskopi, og Gendan original vil ikke være tilgængelig.
+overwrite-backup-kept = Billedet blev overskrevet. Den tidligere fil er ikke i papirkurven: den blev gemt som “{ $path }”. Gendan original er ikke tilgængelig.
+overwrite-backup-unknown = Billedet blev overskrevet, men den tidligere fil kunne bagefter ikke findes i papirkurven: Gendan original er ikke tilgængelig. Søg efter “{ $name }” i papirkurven.

@@ -77,6 +77,7 @@ button-apply = 適用
 button-close = 閉じる
 button-restore-defaults = 既定値に戻す
 
+title-error = エラー
 title-openurl = URL から画像を開く
 title-rename = 名前の変更
 title-delete = 削除
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = URL から画像を開く
 openurl-label = 画像の URL:
 openurl-invalid = { $url } は http / https の URL でも Base64 のデータ URL でもありません。
+worker-failed = 内部エラーによりこの操作が中断されました。結果が欠けている可能性があります。rView のほかの機能は引き続き動作します。
+gpu-lost = グラフィックス デバイスが動作を停止しました (ドライバーの更新やグラフィックス カードのリセットの後など)。rView を再起動し、同じ画像を再び開きます。
 base64-failed =
     Base64 画像を開けません:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = 画像をそれ自体に変換することはできませ�
 overwrite-confirm = 「{ $name }」を編集後の画像で置き換えますか?
 overwrite-detail = 以前のファイルはごみ箱に移動します: 「元のファイルを復元」(編集メニュー) で戻せます。
 overwrite-jpeg-detail = JPEG は再圧縮され、多少画質が劣化します。以前のファイルはごみ箱に移動します: 「元のファイルを復元」(編集メニュー) で戻せます。
+overwrite-no-bin-detail = この場所にはごみ箱がないか、パスがごみ箱には長すぎます: 以前のファイルはバックアップとして画像の隣に残され、「元のファイルを復元」は使用できません。
+overwrite-jpeg-no-bin-detail = JPEG は再圧縮され、多少画質が劣化します。この場所にはごみ箱がないか、パスがごみ箱には長すぎます: 以前のファイルはバックアップとして画像の隣に残され、「元のファイルを復元」は使用できません。
+overwrite-backup-kept = 画像を上書きしました。以前のファイルはごみ箱にありません: 「{ $path }」として残されています。「元のファイルを復元」は使用できません。
+overwrite-backup-unknown = 画像を上書きしましたが、その後ごみ箱で以前のファイルが見つかりませんでした: 「元のファイルを復元」は使用できません。ごみ箱で「{ $name }」を探してください。

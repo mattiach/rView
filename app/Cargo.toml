@@ -179,3 +179,11 @@ harness = false
 [[test]]
 name = "uia_native"
 harness = false
+
+[[test]]
+name = "e2e_gpu_lost"
+harness = false
+
+[[test]]
+name = "e2e_minimized"
+harness = false

@@ -171,6 +171,8 @@ mod hex_color {
     }
 }
 
+pub const MAX_SLIDESHOW_TIMER: f64 = 3600.0;
+
 /// "#rgb" / "#rrggbb" (case-insensitive).
 pub fn parse_color(s: &str) -> Option<[u8; 3]> {
     let h = s.trim().strip_prefix('#')?;
@@ -305,6 +307,7 @@ impl Settings {
         if !(self.slideshow_timer.is_finite() && self.slideshow_timer >= 0.1) {
             self.slideshow_timer = Settings::default().slideshow_timer;
         }
+        self.slideshow_timer = self.slideshow_timer.min(MAX_SLIDESHOW_TIMER);
         self.markup.jpeg_quality = self.markup.jpeg_quality.clamp(1, 100);
         if self.language.trim().is_empty() {
             self.language = "system".into();
@@ -481,6 +484,9 @@ askoverwrite = false
         );
         assert!(s.slideshow_timer >= 0.1);
         assert_eq!(s.language, "system");
+        let (s, _) = Settings::from_toml("slideshowtimer = 1e20");
+        assert_eq!(s.slideshow_timer, MAX_SLIDESHOW_TIMER);
+        let _ = std::time::Duration::from_secs_f64(s.slideshow_timer);
         let dir = std::env::temp_dir().join(format!("rview-settings-{}", std::process::id()));
         let p = dir.join("sub").join("settings.toml");
         assert_eq!(load(&p), Settings::default(), "missing file");

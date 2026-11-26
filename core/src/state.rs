@@ -77,7 +77,7 @@ impl State {
     /// case-insensitive path), at most MAX_RECENTS. Returns true if the list changed.
     pub fn add_recent(&mut self, path: &Path) -> bool {
         let same = |r: &Recent| crate::folder::same_path_ordinal(&r.path, path);
-        if self.recents.first().is_some_and(same) {
+        if path.to_str().is_none() || self.recents.first().is_some_and(same) {
             return false;
         }
         self.recents.retain(|r| !same(r));
@@ -112,7 +112,7 @@ impl State {
     /// MAX_WATERMARKS. Returns true if the list changed.
     pub fn add_watermark(&mut self, path: &Path) -> bool {
         let same = |p: &PathBuf| crate::folder::same_path_ordinal(p, path);
-        if self.recent_watermarks.first().is_some_and(same) {
+        if path.to_str().is_none() || self.recent_watermarks.first().is_some_and(same) {
             return false;
         }
         self.recent_watermarks.retain(|p| !same(p));
@@ -184,9 +184,105 @@ pub fn save(path: &Path, state: &State) -> Result<(), crate::atomic::SaveError> 
     })
 }
 
+pub struct Saver {
+    path: PathBuf,
+    tx: Option<std::sync::mpsc::Sender<State>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    pending: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Saver {
+    pub fn new(path: PathBuf) -> Saver {
+        use std::sync::atomic::Ordering;
+        let (tx, rx) = std::sync::mpsc::channel::<State>();
+        let pending = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (p, left) = (path.clone(), pending.clone());
+        let thread = std::thread::Builder::new()
+            .name("state".into())
+            .spawn(move || {
+                while let Ok(mut s) = rx.recv() {
+                    let mut taken = 1;
+                    while let Ok(newer) = rx.try_recv() {
+                        s = newer;
+                        taken += 1;
+                    }
+                    if let Err(e) = save(&p, &s) {
+                        log::warn!("saving {}: {e}", p.display());
+                    }
+                    left.fetch_sub(taken, Ordering::SeqCst);
+                }
+            })
+            .ok();
+        Saver {
+            path,
+            tx: Some(tx),
+            thread,
+            pending,
+        }
+    }
+
+    pub fn save(&self, s: &State) {
+        use std::sync::atomic::Ordering;
+        if let Some(tx) = &self.tx {
+            self.pending.fetch_add(1, Ordering::SeqCst);
+            if tx.send(s.clone()).is_ok() {
+                return;
+            }
+            self.pending.fetch_sub(1, Ordering::SeqCst);
+        }
+        if let Err(e) = save(&self.path, s) {
+            log::warn!("saving {}: {e}", self.path.display());
+        }
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+
+    pub fn finish(&mut self) {
+        self.tx = None;
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saver_writes_the_latest_state_off_the_caller() {
+        let dir = std::env::temp_dir().join(format!("rview-state-saver-{}", std::process::id()));
+        let p = dir.join("state.toml");
+        let mut saver = Saver::new(p.clone());
+        let mut s = State::default();
+        for i in 0..200 {
+            s.add_recent(&dir.join(format!("photo-{i}.jpg")));
+            saver.save(&s);
+        }
+        let t = std::time::Instant::now();
+        while saver.pending() {
+            assert!(t.elapsed() < std::time::Duration::from_secs(20), "never written");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(load(&p), s, "the last state is on disk once nothing is pending");
+        s.first_launch = false;
+        saver.save(&s);
+        saver.finish();
+        assert!(!saver.pending());
+        assert_eq!(load(&p), s, "finish waits for the queued save");
+        s.add_recent(&dir.join("after.jpg"));
+        saver.save(&s);
+        assert_eq!(load(&p), s, "after finish a save is direct");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn round_trip_and_tolerance() {
@@ -261,6 +357,21 @@ mod tests {
         assert!(s.prune_recents());
         assert!(s.recents.iter().all(|r| r.name != "f11.png"));
         assert!(!s.prune_recents());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn paths_toml_cannot_hold_are_not_kept() {
+        use std::os::windows::ffi::OsStringExt;
+        let dir = std::env::temp_dir().join(format!("rview-state-wtf-{}", std::process::id()));
+        let bad = dir.join(std::ffi::OsString::from_wide(&[0x61, 0xD800, 0x2E, 0x70, 0x6E, 0x67]));
+        let mut s = State::default();
+        assert!(s.add_recent(&dir.join("good.png")));
+        assert!(!s.add_recent(&bad), "lone surrogate: not a recent");
+        assert!(!s.add_watermark(&bad));
+        assert_eq!(s.recents.len(), 1);
+        save(&dir.join("state.toml"), &s).unwrap();
+        assert_eq!(load(&dir.join("state.toml")), s);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

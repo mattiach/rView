@@ -3,7 +3,6 @@
 //! destination is untouched and no temp file is left.
 
 use std::io::Write;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use windows::Win32::Storage::FileSystem::*;
@@ -17,23 +16,40 @@ pub enum SaveError {
     Verify,
     #[error("The destination is in use by another program; nothing was changed. Close it or save with another name.")]
     Locked,
+    #[error(
+        "The destination is read-only; nothing was changed. Clear its read-only attribute or save with another name."
+    )]
+    ReadOnly,
 }
 
 const TMP_MARK: &str = ".rvtmp-";
 const BAK_MARK: &str = ".rvbak-";
 const ORPHAN_AGE: Duration = Duration::from_secs(24 * 3600);
+const MAX_NAME: usize = 255;
 
 fn wide(p: &Path) -> Vec<u16> {
-    p.as_os_str().encode_wide().chain([0]).collect()
+    crate::folder::win_path(p).into_iter().chain([0]).collect()
 }
 
 fn temp_path(dst: &Path, mark: &str) -> PathBuf {
-    let name = dst
+    let room = MAX_NAME - 1 - mark.len() - 8;
+    let mut used = 0;
+    let name: String = dst
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .chars()
+        .take_while(|c| {
+            used += c.len_utf16();
+            used <= room
+        })
+        .collect();
     let n = crate::folder::Rng::from_entropy().next_u64() as u32;
     dst.with_file_name(format!(".{name}{mark}{n:08x}"))
+}
+
+pub fn backup_path(dst: &Path) -> PathBuf {
+    temp_path(dst, BAK_MARK)
 }
 
 fn set_attributes(p: &Path, a: FILE_FLAGS_AND_ATTRIBUTES) {
@@ -58,13 +74,17 @@ pub fn clean_orphans(dir: &Path) {
     }
 }
 
-fn win_err(e: windows::core::Error) -> SaveError {
+fn win_err(e: windows::core::Error, dst: &Path) -> SaveError {
+    let code = e.code().0 as u32 & 0xFFFF;
+    if matches!(code, 5 | 1175) && attributes(dst) & FILE_ATTRIBUTE_READONLY.0 != 0 {
+        return SaveError::ReadOnly;
+    }
     // ERROR_ACCESS_DENIED (5), ERROR_SHARING_VIOLATION (32), ERROR_LOCK_VIOLATION (33),
     // ERROR_UNABLE_TO_REMOVE_REPLACED (1175): the destination is open in another program
-    if matches!(e.code().0 as u32 & 0xFFFF, 5 | 32 | 33 | 1175) {
+    if matches!(code, 5 | 32 | 33 | 1175) {
         SaveError::Locked
     } else {
-        SaveError::Io(std::io::Error::other(e.message()))
+        SaveError::Io(std::io::Error::other(e.message().trim_end_matches('.').to_string()))
     }
 }
 
@@ -108,7 +128,7 @@ pub fn write_atomic(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) ->
     };
     if let Err(e) = moved {
         let _ = std::fs::remove_file(&tmp);
-        return Err(win_err(e));
+        return Err(win_err(e, dst));
     }
     // the destination now has the temp's attributes: make it visible
     set_attributes(dst, FILE_ATTRIBUTE_NORMAL);
@@ -120,7 +140,7 @@ pub fn write_atomic(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) ->
 /// moves it to the Recycle Bin, so the overwrite can be undone).
 pub fn replace_original(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) -> Result<PathBuf, SaveError> {
     let tmp = write_temp(dst, bytes, verify)?;
-    let backup = temp_path(dst, BAK_MARK);
+    let backup = backup_path(dst);
     // SAFETY: NUL-terminated paths alive for the call.
     let r = unsafe {
         ReplaceFileW(
@@ -139,7 +159,7 @@ pub fn replace_original(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool
             let _ = std::fs::rename(&backup, dst);
         }
         let _ = std::fs::remove_file(&tmp);
-        return Err(win_err(e));
+        return Err(win_err(e, dst));
     }
     // the backup is the original file renamed (its attributes): hide it until it is recycled
     set_attributes(
@@ -161,11 +181,12 @@ fn attributes(p: &Path) -> u32 {
 /// the original's place again, visible.
 pub fn restore_backup(backup: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::rename(backup, dst)?;
-    set_attributes(
-        dst,
-        FILE_FLAGS_AND_ATTRIBUTES(attributes(dst) & !FILE_ATTRIBUTE_HIDDEN.0),
-    );
+    reveal(dst);
     Ok(())
+}
+
+pub fn reveal(p: &Path) {
+    set_attributes(p, FILE_FLAGS_AND_ATTRIBUTES(attributes(p) & !FILE_ATTRIBUTE_HIDDEN.0));
 }
 
 #[cfg(test)]
@@ -273,6 +294,81 @@ mod tests {
             .unwrap();
         clean_orphans(&d);
         assert!(!orphan.exists() && fresh.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn hidden(p: &Path) -> bool {
+        attributes(p) & FILE_ATTRIBUTE_HIDDEN.0 != 0
+    }
+
+    fn units(p: &Path) -> usize {
+        p.file_name().unwrap().to_string_lossy().encode_utf16().count()
+    }
+
+    fn left_with(d: &Path, mark: &str) -> usize {
+        std::fs::read_dir(d)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(mark))
+            .count()
+    }
+
+    #[test]
+    fn full_paths_above_max_path() {
+        let d = dir("long");
+        let mut folder = d.clone();
+        while folder.as_os_str().len() < 270 {
+            folder.push("cartella-lunga");
+        }
+        std::fs::create_dir_all(&folder).unwrap();
+        let p = folder.join("a.png");
+        assert!(p.as_os_str().len() > 260);
+        std::fs::write(&p, b"original").unwrap();
+        write_atomic(&p, b"one", |b| b == b"one").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"one");
+        assert!(!hidden(&p));
+        let backup = replace_original(&p, b"two", |b| b == b"two").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"two");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"one");
+        assert!(hidden(&backup));
+        restore_backup(&backup, &p).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"one");
+        assert!(!hidden(&p));
+        assert_eq!(temps(&folder), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn names_up_to_the_component_limit() {
+        let d = dir("names");
+        for stem in ["n".repeat(251), "漢".repeat(200), "𝄞".repeat(125)] {
+            let p = d.join(format!("{stem}.png"));
+            write_atomic(&p, b"one", |_| true).unwrap();
+            let backup = replace_original(&p, b"two", |_| true).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"two");
+            assert_eq!(std::fs::read(&backup).unwrap(), b"one");
+            assert!(units(&backup) <= MAX_NAME);
+            assert_eq!(units(&backup_path(&p)), units(&backup));
+            std::fs::remove_file(&backup).unwrap();
+        }
+        assert_eq!(temps(&d), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn read_only_destination_is_not_called_locked() {
+        let d = dir("readonly");
+        let p = d.join("a.png");
+        std::fs::write(&p, b"original").unwrap();
+        set_attributes(&p, FILE_ATTRIBUTE_READONLY);
+        let r = write_atomic(&p, b"new", |_| true);
+        assert!(matches!(r, Err(SaveError::ReadOnly)), "{r:?}");
+        let r = replace_original(&p, b"new", |_| true);
+        assert!(matches!(r, Err(SaveError::ReadOnly)), "{r:?}");
+        assert_eq!(std::fs::read(&p).unwrap(), b"original");
+        assert_eq!(temps(&d), 0);
+        assert_eq!(left_with(&d, BAK_MARK), 0);
+        set_attributes(&p, FILE_ATTRIBUTE_NORMAL);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

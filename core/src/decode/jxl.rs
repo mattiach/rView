@@ -1,6 +1,9 @@
 //! JPEG XL via jxl-oxide (orientation applied by the renderer).
 
-use super::{DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_size, corrupt, expand_to_rgba};
+use super::{
+    DecodeError, DecodedImage, Pixels, SizeU, SourceColor, SourceMeta, check_memory, check_size, corrupt,
+    expand_to_rgba,
+};
 use crate::formats::Format;
 use jxl_oxide::JxlImage;
 use std::io::Cursor;
@@ -72,6 +75,8 @@ pub fn decode(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
         return Err(DecodeError::Corrupt("CMYK JPEG XL is not supported".into()));
     }
     let deep = image.image_header().metadata.bit_depth.bits_per_sample() > 8;
+    let px = image.width() as u64 * image.height() as u64;
+    check_memory(image.width(), image.height(), px * (16 + 8 * (1 + deep as u64)))?;
     let render = image.render_frame(0).map_err(corrupt)?;
     let mut stream = render.stream();
     let (w, h, ch) = (stream.width(), stream.height(), stream.channels() as usize);

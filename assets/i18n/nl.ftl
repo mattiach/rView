@@ -77,6 +77,7 @@ button-apply = Toepassen
 button-close = Sluiten
 button-restore-defaults = Standaardwaarden herstellen
 
+title-error = Fout
 title-openurl = Afbeelding openen via URL
 title-rename = Naam wijzigen
 title-delete = Verwijderen
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Afbeelding openen via URL
 openurl-label = URL van de afbeelding:
 openurl-invalid = { $url } is geen http- of https-URL en geen Base64-data-URL.
+worker-failed = Een interne fout heeft deze bewerking gestopt. Het resultaat kan ontbreken; de rest van rView blijft werken.
+gpu-lost = Het grafische apparaat werkt niet meer (bijvoorbeeld na een driverupdate of een reset van de videokaart). rView wordt opnieuw gestart en opent dezelfde afbeeldingen opnieuw.
 base64-failed =
     Kan de Base64-afbeelding niet openen:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = De afbeelding kan niet naar zichzelf worden geconverteerd.
 overwrite-confirm = „{ $name }” vervangen door de bewerkte afbeelding?
 overwrite-detail = Het vorige bestand gaat naar de Prullenbak: Origineel herstellen (menu Bewerken) haalt het terug.
 overwrite-jpeg-detail = JPEG wordt opnieuw gecomprimeerd met enig kwaliteitsverlies. Het vorige bestand gaat naar de Prullenbak: Origineel herstellen (menu Bewerken) haalt het terug.
+overwrite-no-bin-detail = Deze locatie heeft geen Prullenbak, of het pad is er te lang voor: het vorige bestand wordt als reservekopie naast de afbeelding bewaard en Origineel herstellen is niet beschikbaar.
+overwrite-jpeg-no-bin-detail = JPEG wordt opnieuw gecomprimeerd met enig kwaliteitsverlies. Deze locatie heeft geen Prullenbak, of het pad is er te lang voor: het vorige bestand wordt als reservekopie naast de afbeelding bewaard en Origineel herstellen is niet beschikbaar.
+overwrite-backup-kept = De afbeelding is overschreven. Het vorige bestand staat niet in de Prullenbak: het is bewaard als „{ $path }”. Origineel herstellen is niet beschikbaar.
+overwrite-backup-unknown = De afbeelding is overschreven, maar het vorige bestand is daarna niet in de Prullenbak gevonden: Origineel herstellen is niet beschikbaar. Zoek naar „{ $name }” in de Prullenbak.

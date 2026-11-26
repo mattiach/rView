@@ -48,15 +48,15 @@ pub fn long_path(p: &Path) -> PathBuf {
     let w: Vec<u16> = p.as_os_str().encode_wide().collect();
     let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
     let (verbatim, unc) = (wide(r"\\?\"), wide(r"\\?\UNC\"));
+    let src = win_path(p);
     // the prefix added here (removed from the result), if any
-    let (src, added): (Vec<u16>, Vec<u16>) =
-        if w.len() < 248 || w.starts_with(&wide(r"\\")) && w.get(2) == Some(&(b'?' as u16)) {
-            (w, vec![])
-        } else if w.starts_with(&wide(r"\\")) {
-            ([unc.clone(), w[2..].to_vec()].concat(), unc.clone())
-        } else {
-            ([verbatim.clone(), w].concat(), verbatim)
-        };
+    let added = if src.len() == w.len() {
+        vec![]
+    } else if src.starts_with(&unc) {
+        unc.clone()
+    } else {
+        verbatim
+    };
     let src: Vec<u16> = src
         .into_iter()
         .map(|c| if c == b'/' as u16 { b'\\' as u16 } else { c })
@@ -81,6 +81,27 @@ pub fn long_path(p: &Path) -> PathBuf {
             n => buf.resize(n, 0),
         }
     }
+}
+
+/// Path for direct Win32 calls: `\\?\` form above MAX_PATH (std does the same internally), so
+/// long paths work without the long-path manifest (test executables have none).
+pub fn win_path(p: &Path) -> Vec<u16> {
+    let w: Vec<u16> = p.as_os_str().encode_wide().collect();
+    let bs = b'\\' as u16;
+    if w.len() < 248 || w.starts_with(&[bs, bs, b'?' as u16]) {
+        return w;
+    }
+    let mut v: Vec<u16> = if w.starts_with(&[bs, bs]) {
+        r"\\?\UNC".encode_utf16().chain(w[1..].iter().copied()).collect()
+    } else {
+        r"\\?\".encode_utf16().chain(w.iter().copied()).collect()
+    };
+    for c in &mut v {
+        if *c == b'/' as u16 {
+            *c = bs;
+        }
+    }
+    v
 }
 
 /// (volume serial, file index) from `GetFileInformationByHandle`.

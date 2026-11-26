@@ -403,7 +403,18 @@ fn worker(s: &Shared) {
         };
         let preload = job.is_preload();
         let id = job.id;
-        run(s, job);
+        let (client, generation, path, cancel) = (job.client, job.generation, job.path.clone(), job.cancel.clone());
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(s, job))).is_err()
+            && !preload
+            && !cancel.load(AtOrd::Relaxed)
+        {
+            (s.deliver)(Outcome {
+                client,
+                generation,
+                path,
+                result: Err(decode_error(decode::internal_error())),
+            });
+        }
         let mut q = s.queue.lock().unwrap();
         q.active.remove(&id);
         if preload {

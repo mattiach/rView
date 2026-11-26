@@ -20,12 +20,17 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   full image. JPEG XL gets a preview only for progressive files.
 - **Rendering** (`app/src/render.rs`, `image.wgsl`): one shared DX12 device; image textures with linear-light
   mipmaps; premultiplied linear filtering (no halos from transparent pixels). Same-size images reuse the textures
-  on screen. Images wider than the texture limit are tiled.
+  on screen. Images wider than the texture limit are tiled. GPU errors are logged; if the device is lost (driver
+  update, reset), the user is told and, after the usual unsaved-changes prompts, rView restarts with the same files.
 - **Colour** (`core/src/color.rs`): source ICC → sRGB view space with qcms; Display P3 and gray profiles
   converted; CMYK is converted by the decoder. HDR/EXR are shown as SDR.
 - **Decoders** (`core/src/decode`): `image`, `tiff`, `jxl-oxide`, `resvg` (SVG is re-rasterised when zoomed in,
-  up to 8192 px), `icns`, own WBMP/XBM/XPM, and WIC for HEIC/HEIF, AVIF, JPEG XR, camera RAW and exotic files.
-  Every decoder checks the size from the header first (limit 2 gigapixels).
+  up to 8192 px; only images embedded as `data:` URLs are drawn, an href to a file or a share is ignored),
+  `icns`, own WBMP/XBM/XPM, and WIC for HEIC/HEIF, AVIF, JPEG XR, camera RAW and exotic files.
+  Every decoder checks the size from the header first (limit 2 gigapixels), then the memory the decode will need
+  against what Windows can still commit, so a small, highly compressed file can't exhaust it. A panic inside a
+  decoder, a loader job or a background task is reported as an error instead of ending the process. A `.rvm`
+  whose original is itself a project is refused (nesting would recurse without a bound).
 - **Windows integration** (`app/src/platform.rs`): Recycle Bin with Undo Delete, clipboard (PNG + CF_DIBV5 +
   CF_HDROP in one transaction), Open With, TaskDialog, locale formats, DWM title bar theme. Paths are expanded
   with `GetLongPathNameW` (the Recycle Bin records long paths).
@@ -73,8 +78,10 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   against its name, every one used by a shape); a project without them is written as version 1, so older versions still open it, and
   they refuse a version 2 one (`TooNew`) instead of dropping its adjustments.
 - **Writes** (`core/src/atomic.rs`): encode in memory, write a hidden temp file in the destination folder,
-  verify it, then rename. Overwrite Original uses `ReplaceFileW`; the backup goes to the Recycle Bin and can be
-  restored. Exports never copy the source's metadata segments: EXIF is rebuilt per preset (keep, strip location,
+  verify it, then rename (paths above MAX_PATH in their `\\?\` form). Overwrite Original uses `ReplaceFileW`; the
+  backup goes to the Recycle Bin and can be restored. Where it can't (no Recycle Bin, as on network shares, or a
+  path too long for it) the confirmation says so first, and the backup is kept next to the file, visible, with its
+  path shown; it is never deleted. A read-only destination is reported as such. Exports never copy the source's metadata segments: EXIF is rebuilt per preset (keep, strip location,
   strip all), previews are always stripped. A resolution chosen at export goes into the format's own field
   (JFIF density, PNG `pHYs`, TIFF tags, BMP header) and the EXIF, so it survives strip-all except in WebP
   (EXIF only); the pixels are resampled only when a size is chosen (pixels, percentage, or a print size
@@ -112,7 +119,9 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   using WIC); WIC gives no planar access to correct it. Tests `heic_bt601_*` / `avif_colours_*` are `#[ignore]`.
 - **image-webp 0.2.4** composites some animated WebP frames off by 1 (upstream).
 - **WARP** (no GPU, e.g. virtual machines): rendering is slow, so the animation cadence check prints `SKIPPED`.
-- **Open URL**: at most 1 GiB, held in memory; proxy authentication is not supported.
+- **Open URL**: at most 1 GiB, held in memory; proxy authentication is not supported; a download that stays
+  idle for 30 s ends with an error. Its temporary files are removed at exit, and those left by a crash (older
+  than 24 h) at the next start.
 - **Base64** (`core/src/dataurl.rs`): at most 256 MiB decoded or encoded; only Base64 data URLs (not
   percent-encoded ones such as `data:image/svg+xml,<svg…>`). The content decides the format, the media type
   is a hint; pasted text without `data:` opens only if it starts like a known image format.

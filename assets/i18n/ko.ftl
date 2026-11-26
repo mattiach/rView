@@ -77,6 +77,7 @@ button-apply = 적용
 button-close = 닫기
 button-restore-defaults = 기본값 복원
 
+title-error = 오류
 title-openurl = URL에서 이미지 열기
 title-rename = 이름 바꾸기
 title-delete = 삭제
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = URL에서 이미지 열기
 openurl-label = 이미지 URL:
 openurl-invalid = { $url }은(는) http/https URL이나 Base64 데이터 URL이 아닙니다.
+worker-failed = 내부 오류로 이 작업이 중단되었습니다. 결과가 누락되었을 수 있으며, rView의 나머지 기능은 계속 작동합니다.
+gpu-lost = 그래픽 장치가 작동을 멈췄습니다(예: 드라이버 업데이트 또는 그래픽 카드 재설정 후). rView가 다시 시작되어 같은 이미지를 다시 엽니다.
 base64-failed =
     Base64 이미지를 열 수 없습니다:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = 이미지를 자기 자신으로 변환할 수 없습니�
 overwrite-confirm = “{ $name }”을(를) 편집한 이미지로 바꿀까요?
 overwrite-detail = 이전 파일은 휴지통으로 이동합니다: 원본 복원(편집 메뉴)으로 되돌릴 수 있습니다.
 overwrite-jpeg-detail = JPEG는 다시 압축되어 약간의 화질 손실이 있습니다. 이전 파일은 휴지통으로 이동합니다: 원본 복원(편집 메뉴)으로 되돌릴 수 있습니다.
+overwrite-no-bin-detail = 이 위치에는 휴지통이 없거나 경로가 너무 깁니다: 이전 파일은 이미지 옆에 백업으로 보관되며 원본 복원은 사용할 수 없습니다.
+overwrite-jpeg-no-bin-detail = JPEG는 다시 압축되어 약간의 화질 손실이 있습니다. 이 위치에는 휴지통이 없거나 경로가 너무 깁니다: 이전 파일은 이미지 옆에 백업으로 보관되며 원본 복원은 사용할 수 없습니다.
+overwrite-backup-kept = 이미지를 덮어썼습니다. 이전 파일은 휴지통에 없습니다: “{ $path }”(으)로 보관되었습니다. 원본 복원은 사용할 수 없습니다.
+overwrite-backup-unknown = 이미지를 덮어썼지만 이후 휴지통에서 이전 파일을 찾을 수 없습니다: 원본 복원은 사용할 수 없습니다. 휴지통에서 “{ $name }”을(를) 찾아보세요.

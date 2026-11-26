@@ -77,6 +77,7 @@ button-apply = Taikyti
 button-close = Uždaryti
 button-restore-defaults = Atkurti numatytuosius
 
+title-error = Klaida
 title-openurl = Atidaryti vaizdą iš URL
 title-rename = Pervardyti
 title-delete = Šalinti
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = Atidaryti vaizdą iš URL
 openurl-label = Vaizdo URL:
 openurl-invalid = { $url } nėra http ar https URL arba Base64 duomenų URL.
+worker-failed = Vidinė klaida sustabdė šią operaciją. Jos rezultato gali trūkti; likusi rView dalis toliau veikia.
+gpu-lost = Grafikos įrenginys nustojo veikti (pavyzdžiui, atnaujinus tvarkyklę arba iš naujo nustačius vaizdo plokštę). rView bus paleista iš naujo ir vėl atidarys tuos pačius vaizdus.
 base64-failed =
     Nepavyksta atidaryti Base64 vaizdo:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = Vaizdo negalima konvertuoti į jį patį. Pasirinkite kit�
 overwrite-confirm = Pakeisti „{ $name }“ redaguotu vaizdu?
 overwrite-detail = Ankstesnis failas perkeliamas į šiukšlinę: „Atkurti originalą“ (meniu Taisa) jį grąžina.
 overwrite-jpeg-detail = JPEG suglaudinamas iš naujo su tam tikru kokybės praradimu. Ankstesnis failas perkeliamas į šiukšlinę: „Atkurti originalą“ (meniu Taisa) jį grąžina.
+overwrite-no-bin-detail = Šioje vietoje nėra šiukšlinės arba kelias jai per ilgas: ankstesnis failas bus išsaugotas šalia vaizdo kaip atsarginė kopija, o „Atkurti originalą“ nebus galima naudoti.
+overwrite-jpeg-no-bin-detail = JPEG suglaudinamas iš naujo su tam tikru kokybės praradimu. Šioje vietoje nėra šiukšlinės arba kelias jai per ilgas: ankstesnis failas bus išsaugotas šalia vaizdo kaip atsarginė kopija, o „Atkurti originalą“ nebus galima naudoti.
+overwrite-backup-kept = Vaizdas perrašytas. Ankstesnio failo šiukšlinėje nėra: jis išsaugotas kaip „{ $path }“. „Atkurti originalą“ negalima naudoti.
+overwrite-backup-unknown = Vaizdas perrašytas, bet ankstesnis failas vėliau šiukšlinėje nerastas: „Atkurti originalą“ negalima naudoti. Ieškokite „{ $name }“ šiukšlinėje.

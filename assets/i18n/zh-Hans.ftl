@@ -77,6 +77,7 @@ button-apply = 应用
 button-close = 关闭
 button-restore-defaults = 恢复默认值
 
+title-error = 错误
 title-openurl = 从 URL 打开图像
 title-rename = 重命名
 title-delete = 删除
@@ -109,6 +110,8 @@ rename-failed =
 openurl-title = 从 URL 打开图像
 openurl-label = 图像 URL:
 openurl-invalid = { $url } 不是 http 或 https URL,也不是 Base64 数据 URL。
+worker-failed = 内部错误中止了此操作。其结果可能缺失;rView 的其余部分仍可正常工作。
+gpu-lost = 图形设备已停止工作(例如在更新驱动程序或重置显卡之后)。rView 将重新启动并再次打开相同的图像。
 base64-failed =
     无法打开 Base64 图像:
     { $reason }
@@ -467,3 +470,7 @@ convert-over-source = 不能将图像转换到其自身。请选择其他名称�
 overwrite-confirm = 用编辑后的图像替换“{ $name }”?
 overwrite-detail = 原文件将移到回收站:“恢复原始文件”(编辑菜单)可将其恢复。
 overwrite-jpeg-detail = JPEG 会重新压缩,画质有所损失。原文件将移到回收站:“恢复原始文件”(编辑菜单)可将其恢复。
+overwrite-no-bin-detail = 此位置没有回收站,或路径对回收站来说过长:原文件将作为备份保留在图像旁边,且“恢复原始文件”将不可用。
+overwrite-jpeg-no-bin-detail = JPEG 会重新压缩,画质有所损失。此位置没有回收站,或路径对回收站来说过长:原文件将作为备份保留在图像旁边,且“恢复原始文件”将不可用。
+overwrite-backup-kept = 图像已覆盖。原文件不在回收站中:已保留为“{ $path }”。“恢复原始文件”不可用。
+overwrite-backup-unknown = 图像已覆盖,但之后在回收站中找不到原文件:“恢复原始文件”不可用。请在回收站中查找“{ $name }”。

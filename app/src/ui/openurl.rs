@@ -107,9 +107,39 @@ pub fn temp_path(dir: &Path, ext: &str) -> PathBuf {
     }
 }
 
+const TEMP_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+pub fn clean_old_temp_files(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let ours = name
+            .strip_prefix("rView.")
+            .and_then(|rest| rest.split_once('.'))
+            .is_some_and(|(tag, ext)| {
+                tag.len() == 6
+                    && tag.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+                    && !ext.is_empty()
+                    && !ext.contains('.')
+            });
+        let old_file = e
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t.elapsed().unwrap_or_default() > TEMP_AGE));
+        if ours && old_file {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 /// HTTP client of Open URL: Windows TLS (SChannel) with the system's root
 /// certificates, the system proxy, a generic user agent.
 pub fn agent() -> ureq::Agent {
+    agent_with(READ_TIMEOUT)
+}
+
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn agent_with(read_timeout: std::time::Duration) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
         .tls_config(
@@ -119,6 +149,7 @@ pub fn agent() -> ureq::Agent {
                 .build(),
         )
         .timeout_connect(Some(std::time::Duration::from_secs(20)))
+        .timeout_per_read(Some(read_timeout))
         .user_agent(concat!("rView/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
@@ -126,8 +157,17 @@ pub fn agent() -> ureq::Agent {
 
 /// Download `url` into a new temporary file. `progress(received, total)` is called while
 /// reading; `cancel` is checked between chunks (a cancelled download leaves no file).
-pub fn download(url: &str, cancel: &AtomicBool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
-    let resp = agent().get(url).call().map_err(|e| e.to_string())?;
+pub fn download(url: &str, cancel: &AtomicBool, progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
+    download_with(&agent(), url, cancel, progress)
+}
+
+fn download_with(
+    agent: &ureq::Agent,
+    url: &str,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf, String> {
+    let resp = agent.get(url).call().map_err(|e| e.to_string())?;
     let header = |n: &str| resp.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
     let content_type = header("content-type");
     let total = header("content-length").and_then(|v| v.parse::<u64>().ok());
@@ -219,6 +259,68 @@ mod tests {
         assert!(!p.exists());
         assert_eq!(excerpt("short"), "short");
         assert_eq!(excerpt(&"é".repeat(100)).chars().count(), 81);
+    }
+
+    #[test]
+    fn old_temporary_downloads_are_removed() {
+        let dir = std::env::temp_dir().join(format!("rview-temp-clean-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+        let make = |name: &str, aged: bool| {
+            let p = dir.join(name);
+            std::fs::write(&p, b"x").unwrap();
+            if aged {
+                std::fs::File::options()
+                    .write(true)
+                    .open(&p)
+                    .unwrap()
+                    .set_modified(old)
+                    .unwrap();
+            }
+            p
+        };
+        let gone = make("rView.ab12cd.png", true);
+        let fresh = make("rView.ef34gh.jpg", false);
+        let others = [
+            make("rView.notes.txt", true),
+            make("rView.XY98ZW.png", true),
+            make("rView.ab12cd.tar.gz", true),
+            make("photo.png", true),
+        ];
+        clean_old_temp_files(&dir);
+        assert!(!gone.exists(), "an old download is removed");
+        assert!(fresh.exists(), "a recent one may belong to a running instance");
+        for p in &others {
+            assert!(p.exists(), "{} is not ours", p.display());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stalled_download_ends_instead_of_hanging() {
+        use std::io::Read;
+        use std::time::{Duration, Instant};
+        assert_eq!(agent().config().timeout_per_read(), Some(READ_TIMEOUT));
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let _ = c.read(&mut [0u8; 2048]);
+            let _ =
+                c.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 100000\r\n\r\n0123456789");
+            std::thread::sleep(Duration::from_secs(3));
+        });
+        let t = Instant::now();
+        let r = download_with(
+            &agent_with(Duration::from_millis(300)),
+            &format!("http://127.0.0.1:{port}/x.png"),
+            &AtomicBool::new(false),
+            |_, _| {},
+        );
+        assert!(r.is_err(), "{r:?}");
+        assert!(t.elapsed() < Duration::from_secs(2), "ended after {:?}", t.elapsed());
+        server.join().unwrap();
     }
 
     #[test]
