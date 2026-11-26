@@ -150,7 +150,7 @@ impl Options {
         ui.separator();
         let bottom = 44.0;
         let height = (ui.available_height() - bottom).max(100.0);
-        egui::ScrollArea::vertical()
+        let scroll = egui::ScrollArea::vertical()
             .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| match self.tab {
@@ -159,6 +159,8 @@ impl Options {
                 Tab::Misc => self.misc_tab(ui),
                 Tab::Shortcuts => self.shortcuts_tab(ui),
             });
+        // a vertical scroll area clips what is too wide: claim that width so the window grows
+        ui.allocate_space(egui::vec2(scroll.content_size.x, 0.0));
         ui.separator();
         ui.horizontal(|ui| {
             if ui.button(t("button-restore-defaults")).clicked() {

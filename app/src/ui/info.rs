@@ -347,8 +347,8 @@ pub fn rows(f: &Facts, l: &Locale) -> Vec<Row> {
     rows
 }
 
-/// Widths of the label column and of the whole window (points), at most: both shrink to fit a
-/// small viewer window.
+/// Widths of the label column (at least: it widens to the longest label of the tab, up to half the
+/// window) and of the whole window (at most); both shrink to fit a small viewer window.
 const LABEL_WIDTH: f32 = 142.0;
 const WIDTH: f32 = 440.0;
 
@@ -364,7 +364,7 @@ pub fn show(ctx: &egui::Context, open: &mut bool, rows: &[Row], pending: bool) {
     let copied_id = id.with("copied");
     let mut copied = ctx.data(|d| d.get_temp::<(&'static str, String)>(copied_id));
     let width = (ctx.content_rect().width() - 48.0).clamp(220.0, WIDTH);
-    let label_width = LABEL_WIDTH.min(width * 0.38);
+    let min_label = LABEL_WIDTH.min(width * 0.38);
     egui::Window::new(t("info-title"))
         .id(id)
         .title_bar(false)
@@ -391,6 +391,15 @@ pub fn show(ctx: &egui::Context, open: &mut bool, rows: &[Row], pending: bool) {
             ui.separator();
             let current = Tab::ALL[tab];
             let shown: Vec<&Row> = rows.iter().filter(|r| r.0 == current).collect();
+            // translations are longer than English: size the column to them, wrap past half
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let longest = shown
+                .iter()
+                .map(|(_, key, _)| {
+                    ui.fonts_mut(|f| f.layout_no_wrap(t(key), font.clone(), egui::Color32::WHITE).size().x)
+                })
+                .fold(0.0, f32::max);
+            let label_width = (longest + 2.0).clamp(min_label, width * 0.5);
             let max_height = (ctx.content_rect().height() - 160.0).max(160.0);
             egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| {
                 for (_, key, value) in &shown {
@@ -398,7 +407,7 @@ pub fn show(ctx: &egui::Context, open: &mut bool, rows: &[Row], pending: bool) {
                         let label = egui::vec2(label_width, ui.spacing().interact_size.y);
                         ui.allocate_ui_with_layout(label, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.set_min_size(label);
-                            ui.add(egui::Label::new(egui::RichText::new(t(key)).weak()).truncate());
+                            ui.add(egui::Label::new(egui::RichText::new(t(key)).weak()).wrap());
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let done = copied.as_ref().is_some_and(|(k, v)| k == key && v == value);

@@ -167,6 +167,7 @@ impl ViewerWindow {
         );
         st.init_accesskit(el, window, proxy);
         ui::style::apply(st.egui_ctx(), true, true);
+        ui::style::add_system_fonts(st.egui_ctx(), &crate::i18n::current());
         st
     }
 

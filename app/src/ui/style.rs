@@ -7,6 +7,47 @@ use egui::{Color32, CornerRadius, Stroke};
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x0A, 0x84, 0xFF);
 
+/// Windows fonts for the scripts egui's built-in fonts lack (CJK, Thai), as fallbacks: without
+/// them those UI languages and their names in Settings render as □. The current language's font
+/// comes first so shared Han characters take its regional shapes.
+pub fn add_system_fonts(ctx: &egui::Context, lang: &str) {
+    use egui::epaint::text::{FontData, FontInsert, FontPriority, InsertFontFamily};
+    use std::sync::{Arc, OnceLock};
+    const FONTS: [(&str, &str); 5] = [
+        ("ja", "YuGothM.ttc"),
+        ("ko", "malgun.ttf"),
+        ("zh-Hans", "msyh.ttc"),
+        ("zh-Hant", "msjh.ttc"),
+        ("th", "LeelawUI.ttf"),
+    ];
+    // memory-mapped once per process: only the glyph pages actually drawn are read
+    static MAPS: OnceLock<Vec<(&str, Arc<memmap2::Mmap>)>> = OnceLock::new();
+    let maps = MAPS.get_or_init(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
+        FONTS
+            .iter()
+            .filter_map(|(code, file)| {
+                let f = std::fs::File::open(dir.join(file)).ok()?;
+                // SAFETY: a system font file, read-only; Windows does not truncate fonts in use.
+                let map = unsafe { memmap2::Mmap::map(&f) }.ok()?;
+                Some((*code, Arc::new(map)))
+            })
+            .collect()
+    });
+    let mut ordered: Vec<_> = maps.iter().collect();
+    ordered.sort_by_key(|(code, _)| *code != lang);
+    for (code, map) in ordered {
+        let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+            .into_iter()
+            .map(|family| InsertFontFamily {
+                family,
+                priority: FontPriority::Lowest,
+            })
+            .collect();
+        ctx.add_font(FontInsert::new(code, FontData::from_blob(map.clone(), 0), families));
+    }
+}
+
 /// Apply the style to a context. `glass`: translucent panels (over the image); else opaque.
 pub fn apply(ctx: &egui::Context, dark: bool, glass: bool) {
     let mut v = if dark {

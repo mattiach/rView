@@ -130,6 +130,24 @@ mod tests {
     }
 
     #[test]
+    fn every_language_name_has_glyphs() {
+        // Settings lists each language by its own name: CJK and Thai need the Windows fonts.
+        let ctx = egui::Context::default();
+        ui::style::add_system_fonts(&ctx, "en");
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.label("x");
+        });
+        out.textures_delta.clear();
+        for code in i18n::available() {
+            let name = i18n::language_name(code);
+            assert!(
+                ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(15.0), &name)),
+                "{code}: no glyphs for {name}"
+            );
+        }
+    }
+
+    #[test]
     fn file_url_decoding() {
         assert_eq!(percent_decode("C:/a%20b/%C3%A8.png"), "C:/a b/è.png");
         assert_eq!(percent_decode("100%"), "100%");

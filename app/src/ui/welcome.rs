@@ -34,7 +34,8 @@ impl Welcome {
         ui.label(t("welcome-tips"));
         if let Some(page) = &self.default_apps {
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
+            // wrapped: in longer languages the button moves to the next line instead of off the edge
+            ui.horizontal_wrapped(|ui| {
                 ui.label(t("welcome-default"));
                 if ui.button(t("welcome-default-button")).clicked() {
                     outs.push(ToolOut::OpenUrl(page.clone()));

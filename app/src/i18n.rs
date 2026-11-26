@@ -62,7 +62,15 @@ pub fn available() -> Vec<&'static str> {
 /// Best available language for the user's preferences ("it-IT", "en-US", …): exact, then the
 /// same language with another region, then English.
 pub fn negotiate(requested: &[String], available: &[&str]) -> String {
-    let req: Vec<LanguageIdentifier> = requested.iter().filter_map(|r| r.parse().ok()).collect();
+    // with the likely script added ("zh-TW" → "zh-Hant-TW"), so script-coded files match
+    let req: Vec<LanguageIdentifier> = requested
+        .iter()
+        .filter_map(|r| r.parse::<LanguageIdentifier>().ok())
+        .map(|mut l| {
+            l.maximize();
+            l
+        })
+        .collect();
     let avail: Vec<LanguageIdentifier> = available.iter().filter_map(|a| a.parse().ok()).collect();
     let default: LanguageIdentifier = SOURCE.parse().unwrap();
     fluent_langneg::negotiate_languages(
@@ -163,6 +171,42 @@ mod tests {
         assert_eq!(n(&["not a tag!!"]), "en");
         // with only English embedded, every preference ends in English
         assert_eq!(negotiate(&["it-IT".into()], &["en"]), "en");
+        // what Windows reports for the languages whose file code differs from it
+        let avail = ["en", "nb", "pt", "sr", "zh-Hans", "zh-Hant"];
+        let n = |r: &str| negotiate(&[r.to_string()], &avail);
+        assert_eq!(n("zh-CN"), "zh-Hans");
+        assert_eq!(n("zh-TW"), "zh-Hant");
+        assert_eq!(n("zh-HK"), "zh-Hant");
+        assert_eq!(n("nb-NO"), "nb");
+        assert_eq!(n("pt-PT"), "pt");
+        assert_eq!(n("sr-Latn-RS"), "sr");
+    }
+
+    /// Every translation parses cleanly, names itself, and has no id the source lacks (a typo'd
+    /// or removed id would never be shown).
+    #[test]
+    fn translations_are_valid() {
+        let ids = |code: &str, src: &str| -> Vec<String> {
+            let res = FluentResource::try_new(src.to_string())
+                .unwrap_or_else(|(_, e)| panic!("{code}.ftl does not parse: {e:?}"));
+            res.entries()
+                .filter_map(|e| match e {
+                    fluent_syntax::ast::Entry::Message(m) => Some(m.id.name.to_string()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let (_, en) = LANGUAGES.iter().find(|(c, _)| *c == SOURCE).unwrap();
+        let source: std::collections::HashSet<String> = ids(SOURCE, en).into_iter().collect();
+        for (code, src) in LANGUAGES.iter().filter(|(c, _)| *c != SOURCE) {
+            let own = ids(code, src);
+            let extra: Vec<_> = own.iter().filter(|id| !source.contains(*id)).collect();
+            assert!(extra.is_empty(), "{code}.ftl: ids not in en.ftl: {extra:?}");
+            assert!(
+                own.iter().any(|id| id == "language-name"),
+                "{code}.ftl: no language-name"
+            );
+        }
     }
 
     /// What a translator's file does: its messages win, the missing ones fall back to English,

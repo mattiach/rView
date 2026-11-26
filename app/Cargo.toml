@@ -19,6 +19,7 @@ rfd = "0.18.0"
 pollster = "1.0.1"
 bytemuck = { version = "1", features = ["derive"] }
 log = "0.4.35"
+memmap2 = "0.9.12"
 env_logger = "0.11.11"
 anyhow = "1.0.104"
 windows = { version = "0.62.2", features = [
@@ -48,7 +49,7 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 # UI strings: Fluent files in assets/i18n, English = source and fallback
 fluent-bundle = "0.16.0"
 fluent-langneg = "0.13.1"
-unic-langid = "0.9.6"
+unic-langid = { version = "0.9.6", features = ["likelysubtags"] }
 
 [build-dependencies]
 embed-manifest = "1.5.1"

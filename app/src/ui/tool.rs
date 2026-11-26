@@ -221,6 +221,37 @@ impl ToolWindow {
         self.window.request_redraw();
     }
 
+    /// Grow the window when its content needs more room than it has (longer translations, larger
+    /// text scale) instead of clipping it; never past the monitor, never shrinking.
+    /// Resizable windows grow only in width: their content scrolls vertically and fills the
+    /// height it is given, so measuring it would grow the window without end.
+    fn fit_content(&self, mut used: egui::Vec2, have: egui::Vec2) {
+        if self.window.is_resizable() {
+            used.y = have.y;
+        }
+        if used.x <= have.x + 0.5 && used.y <= have.y + 0.5 {
+            return;
+        }
+        let zoom = self.egui.egui_ctx().zoom_factor() as f64;
+        let scale = self.window.scale_factor();
+        let (max_w, max_h) = self
+            .window
+            .current_monitor()
+            .map(|m| {
+                let s = m.size().to_logical::<f64>(scale);
+                (s.width * 0.9, s.height * 0.9)
+            })
+            .unwrap_or((f64::MAX, f64::MAX));
+        let w = (used.x.max(have.x) as f64 * zoom).ceil().min(max_w);
+        let h = (used.y.max(have.y) as f64 * zoom).ceil().min(max_h);
+        let cur = self.window.inner_size().to_logical::<f64>(scale);
+        if w <= cur.width + 0.5 && h <= cur.height + 0.5 {
+            return; // at the monitor limit already
+        }
+        let _ = self.window.request_inner_size(winit::dpi::LogicalSize::new(w, h));
+        self.window.request_redraw();
+    }
+
     /// Draw a frame; returns what the user asked for in it.
     pub fn redraw(&mut self, gpu: &Gpu) -> Vec<ToolOut> {
         let frame = match self.surface.get_current_texture() {
@@ -240,13 +271,18 @@ impl ToolWindow {
         let ctx = self.egui.egui_ctx().clone();
         let content = &mut self.content;
         let mut outs = vec![];
+        let mut used = egui::Rect::NOTHING;
         let mut out = ctx.run_ui(raw, |ui| {
-            egui::Frame::central_panel(ui.style()).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                outs = content.ui(ui);
-            });
+            used = egui::Frame::central_panel(ui.style())
+                .show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    outs = content.ui(ui);
+                })
+                .response
+                .rect;
             super::style::cursors(ui.ctx());
         });
+        self.fit_content(used.size(), ctx.content_rect().size());
         self.egui.handle_platform_output(&self.window, out.platform_output);
         if let Some(v) = out.viewport_output.get(&egui::ViewportId::ROOT) {
             if v.repaint_delay.is_zero() {

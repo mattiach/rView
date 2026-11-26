@@ -589,7 +589,7 @@ fn redaction_editor(ui: &mut egui::Ui, m: &mut Markup, kind: &RedactKind, ellips
         .spacing([10.0, 6.0])
         .show(ui, |ui| {
             ui.label(t("markup-redact-mode"));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let (solid, blur, pixelate) = (
                     matches!(k, RedactKind::Solid { .. }),
                     matches!(k, RedactKind::Blur { .. }),
@@ -814,7 +814,7 @@ fn crop_panel(ui: &mut egui::Ui, m: &mut Markup) {
         "markup-crop-size",
         &[("w", &shown.0.to_string()), ("h", &shown.1.to_string())],
     ));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(t("markup-crop-apply")).on_hover_text("Enter").clicked() {
             m.button("crop-apply");
         }
