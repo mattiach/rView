@@ -39,13 +39,15 @@ Windows 10 1809 or later, but those versions are not tested.
 - Animations: GIF, APNG, WebP and JPEG XL, with Save Frame As.
 - Colour management: embedded ICC profiles and Display P3 are converted to sRGB.
 - Multiple windows, fullscreen, drag & drop, custom shortcuts.
-- File operations: Rename, Delete to the Recycle Bin with Undo, Open With, File Info.
+- File operations: Rename, Copy To and Move To a folder (F8 / F7), Delete to the Recycle Bin with Undo,
+  Open With, File Info, Set as Desktop Background.
 - Clipboard: copy and paste images. Paste and Open URL also accept Base64 images and `data:` URLs, and Copy
   as Base64 copies the file on screen.
 - Open URL downloads an image from the web. It is the only time rView uses the network.
 - Convert (Tools menu): change format, JPEG quality, transparency, DPI and size.
 
-The interface is in English. Translations are Fluent files in [`assets/i18n`](assets/i18n): adding a
+The interface is in 34 languages and follows the Windows display language (or the one chosen in
+Settings); anything a translation lacks is shown in English. Translations are Fluent files in [`assets/i18n`](assets/i18n): adding a
 `<language>.ftl` file is enough, no code change needed.
 
 ![File Info panel with general details of a JPEG, each with a copy button](preview/renders/wide/05-file-info.png)

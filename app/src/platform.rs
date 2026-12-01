@@ -224,6 +224,40 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
 }
 
+/// Copy without ever replacing an existing file (`CopyFileW` with fail-if-exists).
+pub fn copy_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::CopyFileW;
+    // SAFETY: valid NUL-terminated paths.
+    unsafe { CopyFileW(&win_path(from), &win_path(to), true) }
+        .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
+}
+
+/// Move, to another volume too (copy + delete), without ever replacing an existing file.
+pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{MOVEFILE_COPY_ALLOWED, MoveFileExW};
+    // SAFETY: valid NUL-terminated paths.
+    unsafe { MoveFileExW(&win_path(from), &win_path(to), MOVEFILE_COPY_ALLOWED) }
+        .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
+}
+
+/// Set the desktop background of every monitor to this image file (saved in the user profile).
+pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_SETDESKWALLPAPER, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SystemParametersInfoW,
+    };
+    let mut wide: Vec<u16> = plain_path(path).as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+    unsafe {
+        SystemParametersInfoW(
+            SPI_SETDESKWALLPAPER,
+            0,
+            Some(wide.as_mut_ptr().cast()),
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        )
+    }
+    .map_err(|e| e.message())
+}
+
 /// Open a web link in the default browser (`ShellExecuteW` "open").
 pub fn open_url(url: &str) {
     use windows::Win32::UI::Shell::ShellExecuteW;

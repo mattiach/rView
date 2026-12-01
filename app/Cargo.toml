@@ -149,6 +149,10 @@ name = "e2e_fileops"
 harness = false
 
 [[test]]
+name = "e2e_copyto"
+harness = false
+
+[[test]]
 name = "e2e_settings"
 harness = false
 

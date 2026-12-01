@@ -252,6 +252,23 @@ fn check_copy_memory(w: u32, h: u32) -> Result<(), String> {
     rv_core::export::check_memory(w, h, w as u64 * h as u64 * 4 * 4).map_err(|e| e.to_string())
 }
 
+fn fast_png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let mut png = Vec::new();
+    image::ImageEncoder::write_image(
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut png,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::Adaptive,
+        ),
+        rgba,
+        w,
+        h,
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(png)
+}
+
 fn file_mtime(p: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
@@ -450,9 +467,14 @@ impl App {
         w.path.clone().filter(|_| w.image.is_some() && w.error.is_none())
     }
 
-    /// Copy: the image as sRGB PNG + CF_DIBV5 and the file as CF_HDROP; the frame on
-    /// screen for animations. Decoded again from the file on a worker thread.
-    fn copy(&mut self, id: WindowId) {
+    /// The image on screen of `id` decoded again from its file on a worker thread, as straight
+    /// sRGB (the frame on screen for animations), then handed to `then`.
+    fn with_srgb_on_screen(
+        &mut self,
+        id: WindowId,
+        title: &'static str,
+        then: impl FnOnce(&Path, u32, u32, Vec<u8>) -> Result<(), String> + Send + 'static,
+    ) {
         let Some(path) = self.image_path(id) else { return };
         let w = self.windows.get_mut(&id).unwrap();
         let frame = w.player.as_ref().map(|p| p.index()).zip(w.anim_bytes.clone());
@@ -478,27 +500,89 @@ impl App {
                     }
                 };
                 check_copy_memory(fw, fh)?;
-                let mut png = Vec::new();
-                image::ImageEncoder::write_image(
-                    image::codecs::png::PngEncoder::new_with_quality(
-                        &mut png,
-                        image::codecs::png::CompressionType::Fast,
-                        image::codecs::png::FilterType::Adaptive,
-                    ),
-                    &rgba,
-                    fw,
-                    fh,
-                    image::ExtendedColorType::Rgba8,
-                )
-                .map_err(|e| e.to_string())?;
-                let dib = crate::platform::dibv5_bytes(fw, fh, &rgba);
-                crate::platform::clipboard_set(None, &png, &dib, &[path])
+                then(&path, fw, fh, rgba)
             })();
             UserEvent::OpDone {
                 window: id,
-                title: "title-copy",
+                title,
                 counted: true,
                 result,
+            }
+        });
+    }
+
+    /// Copy: the image as sRGB PNG + CF_DIBV5 and the file as CF_HDROP.
+    fn copy(&mut self, id: WindowId) {
+        self.with_srgb_on_screen(id, "title-copy", |path, w, h, rgba| {
+            let png = fast_png(w, h, &rgba)?;
+            let dib = crate::platform::dibv5_bytes(w, h, &rgba);
+            crate::platform::clipboard_set(None, &png, &dib, &[path.to_path_buf()])
+        });
+    }
+
+    /// Set as Desktop Background: always through a PNG next to the settings, so EXIF orientation,
+    /// colour profiles, the frame on screen and formats Windows can't read come out as shown.
+    fn set_wallpaper(&mut self, id: WindowId) {
+        let dir = self
+            .cfg
+            .settings_file
+            .as_ref()
+            .and_then(|f| f.parent())
+            .map_or_else(std::env::temp_dir, Path::to_path_buf);
+        let to_desktop = self.cfg.driver.is_none();
+        self.with_srgb_on_screen(id, "title-wallpaper", move |_, w, h, rgba| {
+            let png = fast_png(w, h, &rgba)?;
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let file = dir.join("wallpaper.png");
+            std::fs::write(&file, png).map_err(|e| e.to_string())?;
+            if to_desktop {
+                crate::platform::set_wallpaper(&file)?;
+            }
+            Ok(())
+        });
+    }
+
+    /// Copy To / Move To: the file on screen into a folder, never over an existing file. A moved
+    /// file leaves the folder list as a deleted one does.
+    fn copy_to(&mut self, id: WindowId, moving: bool) {
+        let Some(path) = self.image_path(id) else { return };
+        let Some(name) = path.file_name().map(PathBuf::from) else {
+            return;
+        };
+        let title = if moving { "title-moveto" } else { "title-copyto" };
+        let Some(dir) = self.pick_folder(id, &i18n::plain(&t(title))) else {
+            return;
+        };
+        self.state.last_file_dialog_dir = Some(dir.clone());
+        self.save_state();
+        let to = dir.join(&name);
+        let exists = tf("rename-exists", &[("name", &name.to_string_lossy())]);
+        if let Some(w) = self.windows.get_mut(&id) {
+            w.pending_ops += 1;
+        }
+        self.spawn(move || {
+            let r = if moving {
+                crate::platform::move_no_replace(&path, &to)
+            } else {
+                crate::platform::copy_no_replace(&path, &to)
+            };
+            let result = r.map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => exists,
+                _ => e.to_string(),
+            });
+            match result {
+                Ok(()) if moving => UserEvent::Deleted {
+                    window: id,
+                    path,
+                    permanent: true,
+                    result: Ok(None),
+                },
+                result => UserEvent::OpDone {
+                    window: id,
+                    title,
+                    counted: true,
+                    result,
+                },
             }
         });
     }
@@ -1919,6 +2003,20 @@ impl App {
         dlg.save_file()
     }
 
+    /// The system folder picker (or the path a test queued with `Step::SavePath`).
+    fn pick_folder(&mut self, id: WindowId, title: &str) -> Option<PathBuf> {
+        if let Some(p) = self.next_save_path.take() {
+            return Some(p);
+        }
+        let w = self.windows.get(&id)?;
+        let mut dlg = rfd::FileDialog::new().set_title(title).set_parent(w.window.as_ref());
+        if let Some(d) = self.state.last_file_dialog_dir.as_ref().filter(|d| d.is_dir()) {
+            dlg = dlg.set_directory(d);
+        }
+        crate::platform::before_modal(crate::platform::hwnd(&w.window));
+        dlg.pick_folder()
+    }
+
     fn markup_parts(&self, id: WindowId) -> Option<(&crate::markup::Markup, rv_core::export::DocSource)> {
         let m = self.windows.get(&id)?.markup.as_ref()?;
         Some((m, m.source.clone()?))
@@ -2244,8 +2342,8 @@ impl App {
         {
             use Action::*;
             match a {
-                Rename | Delete | DeletePermanent | Paste | SaveFrameAs | Slideshow | RotateRight | RotateLeft
-                | Mirror | Flip => return,
+                Rename | Delete | DeletePermanent | MoveTo | Paste | SaveFrameAs | Slideshow | RotateRight
+                | RotateLeft | Mirror | Flip => return,
                 Copy => return self.markup_copy(id),
                 Undo | Redo => {
                     if let Some(m) = self.windows.get_mut(&id).and_then(|w| w.markup.as_mut()) {
@@ -2406,6 +2504,16 @@ impl App {
             Action::Delete | Action::DeletePermanent => {
                 if let Some(id) = id {
                     self.delete(id, a == Action::DeletePermanent);
+                }
+            }
+            Action::CopyTo | Action::MoveTo => {
+                if let Some(id) = id {
+                    self.copy_to(id, a == Action::MoveTo);
+                }
+            }
+            Action::SetWallpaper => {
+                if let Some(id) = id {
+                    self.set_wallpaper(id);
                 }
             }
             Action::Undo => {
