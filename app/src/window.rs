@@ -864,7 +864,8 @@ impl ViewerWindow {
                     Key::Named(NamedKey::Tab) => None,
                     Key::Character(c) if ctrl => match c.to_lowercase().as_str() {
                         "a" => Some(Cmd::SelectAll),
-                        "v" => crate::platform::clipboard_text().map(|t| Cmd::Insert(t.replace("\r\n", "\n"))),
+                        "v" => crate::platform::clipboard_text()
+                            .map(|t| Cmd::Insert(t.replace("\r\n", "\n").replace('\r', "\n"))),
                         "c" | "x" => {
                             if let Some(t) = m.selected_text() {
                                 self.egui.egui_ctx().copy_text(t);

@@ -101,6 +101,7 @@ rename-label = Naziv datoteke:
 rename-empty = Naziv datoteke ne može biti prazan.
 rename-bad-char = Naziv datoteke ne može sadržati znak { $char }.
 rename-bad-end = Naziv datoteke ne može da se završava tačkom ili razmakom.
+rename-reserved = { $name } je rezervisano u sistemu Windows i ne može se koristiti kao naziv datoteke.
 rename-read-only = { $name } je samo za čitanje.
 rename-exists = Datoteka pod nazivom { $name } već postoji.
 rename-failed =

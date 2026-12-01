@@ -101,6 +101,7 @@ rename-label = Bestandsnaam:
 rename-empty = De bestandsnaam mag niet leeg zijn.
 rename-bad-char = Een bestandsnaam mag het teken { $char } niet bevatten.
 rename-bad-end = Een bestandsnaam mag niet eindigen op een punt of spatie.
+rename-reserved = { $name } is gereserveerd door Windows en kan niet als bestandsnaam worden gebruikt.
 rename-read-only = { $name } is alleen-lezen.
 rename-exists = Er bestaat al een bestand met de naam { $name }.
 rename-failed =

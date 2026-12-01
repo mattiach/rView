@@ -20,6 +20,8 @@ edits stay editable, and you save them as an `.rvm` project or export a new imag
   needed (all users is an option). Adds rView to "Open with" for every supported type and to Settings > Apps >
   Default apps without changing your current defaults, registers `.rvm` projects, and comes with an
   uninstaller.
+- **MSI** (`rview-<version>-x64.msi`): the same install for all users (administrator rights needed), for
+  deployment tools such as Intune or Group Policy.
 - **Portable**: copy `rview.exe` anywhere and run it.
 
 Either way, settings and state are stored in `%APPDATA%\rView` (`settings.toml`, `state.toml`).

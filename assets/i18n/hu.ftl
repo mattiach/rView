@@ -101,6 +101,7 @@ rename-label = Fájlnév:
 rename-empty = A fájlnév nem lehet üres.
 rename-bad-char = A fájlnév nem tartalmazhatja a(z) { $char } karaktert.
 rename-bad-end = A fájlnév nem végződhet ponttal vagy szóközzel.
+rename-reserved = A(z) { $name } nevet a Windows lefoglalta, fájlnévként nem használható.
 rename-read-only = { $name } csak olvasható.
 rename-exists = Már létezik { $name } nevű fájl.
 rename-failed =

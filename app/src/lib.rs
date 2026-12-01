@@ -56,23 +56,25 @@ impl Config {
             match a.to_str() {
                 Some("--software") => cfg.software = true,
                 Some("--measure-startup") => cfg.measure_startup = true,
-                _ => cfg.files.extend(resolve_arg(a)),
+                _ => cfg.files.push(resolve_arg(a)),
             }
         }
         cfg
     }
 }
 
-/// A folder opens its first compatible file; `file://` URLs become paths.
-fn resolve_arg(a: std::ffi::OsString) -> Option<PathBuf> {
-    let p = match a.to_str().and_then(|s| s.strip_prefix("file://")) {
+/// `file://` URLs become paths (folders are resolved once the settings are read: `first_file`).
+fn resolve_arg(a: std::ffi::OsString) -> PathBuf {
+    match a.to_str().and_then(|s| s.strip_prefix("file://")) {
         Some(rest) => PathBuf::from(file_url_path(&percent_decode(rest))),
         None => PathBuf::from(a),
-    };
+    }
+}
+
+/// A folder opens its first compatible file (none: it is left out); a file is itself.
+pub(crate) fn first_file(p: PathBuf, skip_hidden: bool) -> Option<PathBuf> {
     if p.is_dir() {
-        return rv_core::folder::list(&p, rv_core::settings::Settings::default().skip_hidden)
-            .into_iter()
-            .next();
+        return rv_core::folder::list(&p, skip_hidden).into_iter().next();
     }
     Some(p)
 }

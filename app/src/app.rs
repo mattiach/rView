@@ -220,6 +220,8 @@ pub struct App {
     /// Last link the app opened in the browser (tests read it instead).
     opened_url: Option<String>,
     gpu_lost: bool,
+    /// The restart after a lost GPU has started (spawned, or recorded under a driver).
+    restarting: bool,
     restart: Option<Vec<PathBuf>>,
 }
 
@@ -243,6 +245,11 @@ fn spawn_event(proxy: EventLoopProxy<UserEvent>, f: impl FnOnce() -> UserEvent +
     std::thread::spawn(move || {
         let _ = proxy.send_event(guarded(f));
     });
+}
+
+/// Copy holds the RGBA pixels, then the PNG and the DIB, and the clipboard's copies of both.
+fn check_copy_memory(w: u32, h: u32) -> Result<(), String> {
+    rv_core::export::check_memory(w, h, w as u64 * h as u64 * 4 * 4).map_err(|e| e.to_string())
 }
 
 fn file_mtime(p: &Path) -> Option<std::time::SystemTime> {
@@ -276,6 +283,11 @@ impl App {
             .unwrap_or_default();
         let settings_mtime = settings_path.as_deref().and_then(file_mtime);
         i18n::set_language(&settings.language);
+        let skip_hidden = settings.skip_hidden;
+        cfg.files = std::mem::take(&mut cfg.files)
+            .into_iter()
+            .filter_map(|p| crate::first_file(p, skip_hidden))
+            .collect();
         let state_path = cfg.state_file.clone();
         let mut state: rv_core::state::State = state_path.as_deref().map(rv_core::state::load).unwrap_or_default();
         if !settings.save_recents {
@@ -338,6 +350,7 @@ impl App {
             tools: HashMap::new(),
             opened_url: None,
             gpu_lost: false,
+            restarting: false,
             restart: None,
         }
     }
@@ -464,6 +477,7 @@ impl App {
                         (w, h, rv_core::color::into_srgb_straight(img))
                     }
                 };
+                check_copy_memory(fw, fh)?;
                 let mut png = Vec::new();
                 image::ImageEncoder::write_image(
                     image::codecs::png::PngEncoder::new_with_quality(
@@ -1155,7 +1169,11 @@ impl App {
             self.spawn_scan(id, 1, p.clone(), None);
         }
         if self.gpu.is_none() {
-            let init = self.gpu_init.take().expect("gpu init started");
+            // taken by the first window: if it failed, every later window fails the same way
+            let init = self
+                .gpu_init
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("the graphics device could not be initialised"))?;
             let gpu = init.join().map_err(|_| anyhow::anyhow!("gpu init panicked"))??;
             log::debug!("gpu ready at {:?}", self.started.elapsed());
             self.gpu = Some(gpu);
@@ -1310,14 +1328,22 @@ impl App {
     }
 
     /// First path in `id`, the others in new windows.
-    /// Any manual open stops the slideshow of that window.
-    fn open_paths(&mut self, el: &ActiveEventLoop, id: Option<WindowId>, paths: Vec<PathBuf>, launch: bool) {
+    /// Any manual open stops the slideshow of that window. Returns the first window that could
+    /// not be created (logged).
+    fn open_paths(
+        &mut self,
+        el: &ActiveEventLoop,
+        id: Option<WindowId>,
+        paths: Vec<PathBuf>,
+        launch: bool,
+    ) -> Option<anyhow::Error> {
+        let mut failed = None;
         let mut it = paths.into_iter();
         if let Some(first) = it.next() {
             match id {
                 Some(id) => {
                     if !self.leave_markup(id) {
-                        return;
+                        return None;
                     }
                     if let Some(w) = self.windows.get_mut(&id) {
                         w.slideshow_due = None;
@@ -1325,15 +1351,20 @@ impl App {
                     self.load(id, first, false, None)
                 }
                 None => {
-                    let _ = self.new_window(el, Some(first), launch);
+                    if let Err(e) = self.new_window(el, Some(first), launch) {
+                        log::error!("new window: {e:#}");
+                        failed.get_or_insert(e);
+                    }
                 }
             }
         }
         for p in it {
             if let Err(e) = self.new_window(el, Some(p), launch) {
-                log::error!("new window: {e}");
+                log::error!("new window: {e:#}");
+                failed.get_or_insert(e);
             }
         }
+        failed
     }
 
     /// Open a tool window, or bring the open one of the same kind to the front.
@@ -1984,7 +2015,7 @@ impl App {
         let rev = doc.revision;
         self.spawn(move || {
             let result = (|| {
-                let flat = rv_core::export::flatten(&doc, &src);
+                let flat = rv_core::export::try_flatten(&doc, &src).map_err(|e| e.to_string())?;
                 let bytes = rv_core::export::encode(&flat, src.exif.as_deref(), &o).map_err(|e| e.to_string())?;
                 let (f, (w, h)) = (o.format, o.out_size(flat.w, flat.h));
                 rv_core::atomic::write_atomic(&dst, &bytes, |b| rv_core::export::verify(b, f, w, h))
@@ -2056,7 +2087,7 @@ impl App {
         let rev = doc.revision;
         self.spawn(move || {
             let result = (|| {
-                let flat = rv_core::export::flatten(&doc, &src);
+                let flat = rv_core::export::try_flatten(&doc, &src).map_err(|e| e.to_string())?;
                 let bytes = rv_core::export::encode(&flat, src.exif.as_deref(), &o).map_err(|e| e.to_string())?;
                 let (w, h) = o.out_size(flat.w, flat.h);
                 let backup =
@@ -2126,6 +2157,10 @@ impl App {
         if let Some(n) = note {
             self.message(Some(id), title, n);
         }
+        // the restart after a lost GPU waited for this work to be saved: offer it again
+        if self.gpu_lost && !self.restarting && kind != WriteKind::Convert {
+            let _ = self.proxy.send_event(UserEvent::GpuLost);
+        }
     }
 
     /// Copy in Markup: the rendered document as sRGB PNG + CF_DIBV5, no metadata and no
@@ -2136,7 +2171,8 @@ impl App {
         self.windows.get_mut(&id).unwrap().pending_ops += 1;
         self.spawn(move || {
             let result = (|| -> Result<(), String> {
-                let flat = rv_core::export::flatten(&doc, &src);
+                let flat = rv_core::export::try_flatten(&doc, &src).map_err(|e| e.to_string())?;
+                check_copy_memory(flat.w, flat.h)?;
                 let mut rgba = rv_core::color::rgba8(flat.pixels);
                 rv_core::color::to_srgb_in_place(&mut rgba, flat.icc.as_deref());
                 let mut png = Vec::new();
@@ -2427,12 +2463,16 @@ impl App {
         }
     }
 
-    /// Close one window (asking first if its Markup document is unsaved); the last one exits.
+    /// The device is lost: the user is told once; rView restarts with the same files after the
+    /// unsaved-changes prompts. A prompt answered with Cancel (or Export) leaves it running; the
+    /// restart is offered again once that work is saved (`on_markup_written`).
     fn gpu_lost(&mut self, el: &ActiveEventLoop) {
-        if std::mem::replace(&mut self.gpu_lost, true) {
+        if self.restarting {
             return;
         }
-        self.message(self.current(), "title-error", t("gpu-lost"));
+        if !std::mem::replace(&mut self.gpu_lost, true) {
+            self.message(self.current(), "title-error", t("gpu-lost"));
+        }
         let ids: Vec<WindowId> = self.order.clone();
         if !ids.into_iter().all(|w| self.leave_markup(w)) {
             return;
@@ -2451,14 +2491,19 @@ impl App {
         }
         if self.record_messages {
             self.restart = Some(files);
+            self.restarting = true;
             return;
         }
         match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&files).spawn()) {
-            Ok(_) => el.exit(),
+            Ok(_) => {
+                self.restarting = true;
+                el.exit();
+            }
             Err(e) => self.message(self.current(), "title-error", e.to_string()),
         }
     }
 
+    /// Close one window (asking first if its Markup document is unsaved); the last one exits.
     fn close_window(&mut self, el: &ActiveEventLoop, id: WindowId) {
         if !self.leave_markup(id) {
             return;
@@ -3092,8 +3137,12 @@ impl ApplicationHandler<UserEvent> for App {
         let result = if files.is_empty() {
             self.new_window(el, None, false).map(|_| ())
         } else {
-            self.open_paths(el, None, files, true);
-            Ok(())
+            let failed = self.open_paths(el, None, files, true);
+            // without any window the process would stay on with nothing to show or close
+            match failed {
+                Some(e) if self.windows.is_empty() => Err(e),
+                _ => Ok(()),
+            }
         };
         if let Err(e) = result {
             log::error!("cannot create window: {e:#}");
@@ -3363,7 +3412,9 @@ impl ApplicationHandler<UserEvent> for App {
             Request::None => {}
             Request::Action(a) => self.dispatch(el, Some(id), a),
             Request::Key(seq) => self.on_key(el, id, &seq),
-            Request::Open(path, new) => self.open_paths(el, (!new).then_some(id), vec![path], false),
+            Request::Open(path, new) => {
+                self.open_paths(el, (!new).then_some(id), vec![path], false);
+            }
             Request::PickColor(x, y) => {
                 let rgb = w.pixel_at(gpu, &self.settings, x, y);
                 if let Some(t) = self.tools.values_mut().find(|t| t.content.kind() == "color") {

@@ -27,10 +27,12 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
 - **Decoders** (`core/src/decode`): `image`, `tiff`, `jxl-oxide`, `resvg` (SVG is re-rasterised when zoomed in,
   up to 8192 px; only images embedded as `data:` URLs are drawn, an href to a file or a share is ignored),
   `icns`, own WBMP/XBM/XPM, and WIC for HEIC/HEIF, AVIF, JPEG XR, camera RAW and exotic files.
-  Every decoder checks the size from the header first (limit 2 gigapixels), then the memory the decode will need
-  against what Windows can still commit, so a small, highly compressed file can't exhaust it. A panic inside a
-  decoder, a loader job or a background task is reported as an error instead of ending the process. A `.rvm`
-  whose original is itself a project is refused (nesting would recurse without a bound).
+  Every decoder checks the size from the header first (limit 2 gigapixels and 2^26 pixels per side), then the
+  memory the decode will need against what Windows can still commit, so a small, highly compressed file can't
+  exhaust it; the reduced previews are checked the same way, and an SVGZ may expand to 256 MiB at most. Export,
+  Copy and the flattening of a document check the memory they need too (a failed allocation ends the process).
+  A panic inside a decoder, a loader job or a background task is reported as an error instead of ending the
+  process. A `.rvm` whose original is itself a project is refused (nesting would recurse without a bound).
 - **Windows integration** (`app/src/platform.rs`): Recycle Bin with Undo Delete, clipboard (PNG + CF_DIBV5 +
   CF_HDROP in one transaction), Open With, TaskDialog, locale formats, DWM title bar theme. Paths are expanded
   with `GetLongPathNameW` (the Recycle Bin records long paths).
@@ -53,7 +55,8 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   the source below the redactions (which read the adjusted pixels) and the shapes (never adjusted). Per channel
   one lookup table, then one 3×3 colour matrix, on the encoded values of the document space at its bit depth;
   exposure and temperature decode with the sRGB curve (exact for sRGB, an approximation for other profiles).
-  Sharpness is last: an unsharp mask of the luma (Gaussian σ = 1 px) added to the three channels, on the full
+  Sharpness is last: an unsharp mask of the luma (Gaussian σ = 1 px, weighted by alpha so transparent pixels
+  leave no halo) added to the three channels, on the full
   image, so the crop's edges and the redactions see the same pixels in the preview and the export.
   `DocSource::base` keeps the last two adjusted images for the preview, the patches and the export; the patch
   keys include the adjustments. The preview is computed on a worker, one job at a time, and the texture is
@@ -69,7 +72,7 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   original is the image texture itself while nothing on it differs (no adjustments, no redactions: the
   shapes are left out); otherwise a second texture, prepared on a worker and freed when the comparison ends.
 - **Text** (`text.rs`): cosmic-text shaping and wrapping, skrifa glyph outlines; Lato embedded, installed fonts
-  loaded in the background on first use.
+  loaded in the background on first use (outside the fonts' lock, so layouts go on meanwhile).
 - **`.rvm` projects** (`core/src/project.rs`): a ZIP with `manifest.json` (`"format": "rview-markup"`),
   `document.json` and the original file's exact bytes. Read entirely in memory as untrusted input: sizes and
   ratios checked while reading, local headers compared with the central directory, every value validated; any
@@ -78,7 +81,8 @@ Two crates, pure Rust (no C/C++ in the build graph: `cargo tree -i cc --workspac
   against its name, every one used by a shape); a project without them is written as version 1, so older versions still open it, and
   they refuse a version 2 one (`TooNew`) instead of dropping its adjustments.
 - **Writes** (`core/src/atomic.rs`): encode in memory, write a hidden temp file in the destination folder,
-  verify it, then rename (paths above MAX_PATH in their `\\?\` form). Overwrite Original uses `ReplaceFileW`; the
+  verify it, then rename (paths above MAX_PATH in their `\\?\` form, made absolute first; a replaced file keeps
+  its attributes). Overwrite Original uses `ReplaceFileW`; the
   backup goes to the Recycle Bin and can be restored. Where it can't (no Recycle Bin, as on network shares, or a
   path too long for it) the confirmation says so first, and the backup is kept next to the file, visible, with its
   path shown; it is never deleted. A read-only destination is reported as such. Exports never copy the source's metadata segments: EXIF is rebuilt per preset (keep, strip location,

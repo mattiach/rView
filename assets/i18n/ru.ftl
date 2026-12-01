@@ -101,6 +101,7 @@ rename-label = Имя файла:
 rename-empty = Имя файла не может быть пустым.
 rename-bad-char = Имя файла не может содержать символ { $char }.
 rename-bad-end = Имя файла не может заканчиваться точкой или пробелом.
+rename-reserved = Имя { $name } зарезервировано Windows и не может использоваться как имя файла.
 rename-read-only = { $name } доступен только для чтения.
 rename-exists = Файл с именем { $name } уже существует.
 rename-failed =

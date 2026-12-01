@@ -51,8 +51,24 @@ pub fn validate(old: &Path, name: &str) -> Result<Option<PathBuf>, String> {
     if name.ends_with('.') || name.ends_with(' ') {
         return Err(t("rename-bad-end"));
     }
+    if let Some(dev) = reserved(name) {
+        return Err(tf("rename-reserved", &[("name", dev)]));
+    }
     let new = old.with_file_name(name);
     Ok((new.file_name() != old.file_name()).then_some(new))
+}
+
+/// A Windows device name (CON, NUL, COM1, "aux.jpg"…): the rename succeeds, then normal paths
+/// can no longer open or delete the file. The part before the first dot counts, without its
+/// trailing spaces.
+fn reserved(name: &str) -> Option<&str> {
+    let dev = name.split('.').next()?.trim_end_matches(' ');
+    let up = dev.to_uppercase();
+    let numbered = |p: &str| {
+        up.strip_prefix(p)
+            .is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_digit() || "¹²³".contains(c)))
+    };
+    (["CON", "PRN", "AUX", "NUL"].contains(&up.as_str()) || numbered("COM") || numbered("LPT")).then_some(dev)
 }
 
 #[cfg(test)]
@@ -81,5 +97,27 @@ mod tests {
         assert!(validate(old, "a/b.png").is_err());
         assert!(validate(old, "a?.png").is_err());
         assert!(validate(old, "a.png.").is_err());
+        for bad in [
+            "CON",
+            "con.png",
+            "Nul.tar.gz",
+            "AUX .jpg",
+            "COM1",
+            "lpt9.txt",
+            "COM¹.png",
+            "lpt0",
+        ] {
+            assert!(validate(old, bad).is_err(), "{bad}");
+        }
+        for ok in [
+            "CONSOLE.png",
+            "con1.png",
+            "COM10.png",
+            "xNUL.png",
+            "photo.con",
+            "LPT.png",
+        ] {
+            assert!(validate(old, ok).is_ok(), "{ok}");
+        }
     }
 }

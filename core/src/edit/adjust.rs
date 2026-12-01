@@ -240,34 +240,34 @@ fn luma<T: Sample>(p: &[T]) -> f32 {
     0.2126 * p[0].into() as f32 + 0.7152 * p[1].into() as f32 + 0.0722 * p[2].into() as f32
 }
 
-/// Unsharp mask of the luma: one blurred-row buffer (4 bytes per pixel), the result in place.
+/// Unsharp mask of the luma: one blurred-row buffer (8 bytes per pixel), the result in place.
+/// The blur is weighted by alpha, so the hidden colour of transparent pixels leaves no halo.
 fn sharpen<T: Sample>(mut v: Vec<T>, w: usize, sharpness: f32, max: f32) -> Vec<T> {
     if sharpness <= 0.0 || v.is_empty() {
         return v;
     }
     let amount = sharpness / 100.0 * 2.0;
     let h = v.len() / 4 / w;
-    let mut rows = vec![0f32; w * h];
+    // per pixel: (luma × alpha, alpha) blurred along the row
+    let mut rows = vec![[0f32; 2]; w * h];
     rows.par_chunks_mut(w).enumerate().for_each(|(y, out)| {
         let line = &v[y * w * 4..(y + 1) * w * 4];
         for (x, o) in out.iter_mut().enumerate() {
-            *o = KERNEL
-                .iter()
-                .enumerate()
-                .map(|(k, kw)| {
-                    let xx = (x as isize + k as isize - 3).clamp(0, w as isize - 1) as usize;
-                    kw * luma(&line[xx * 4..xx * 4 + 4])
-                })
-                .sum();
+            *o = KERNEL.iter().enumerate().fold([0.0; 2], |s, (k, kw)| {
+                let xx = (x as isize + k as isize - 3).clamp(0, w as isize - 1) as usize;
+                let p = &line[xx * 4..xx * 4 + 4];
+                let a = kw * p[3].into() as f32 / max;
+                [s[0] + a * luma(p), s[1] + a]
+            });
         }
     });
     v.par_chunks_mut(w * 4).enumerate().for_each(|(y, line)| {
         for (x, p) in line.chunks_exact_mut(4).enumerate() {
-            let blurred: f32 = KERNEL
-                .iter()
-                .enumerate()
-                .map(|(k, kw)| kw * rows[(y as isize + k as isize - 3).clamp(0, h as isize - 1) as usize * w + x])
-                .sum();
+            let [la, a] = KERNEL.iter().enumerate().fold([0.0; 2], |s, (k, kw)| {
+                let r = rows[(y as isize + k as isize - 3).clamp(0, h as isize - 1) as usize * w + x];
+                [s[0] + kw * r[0], s[1] + kw * r[1]]
+            });
+            let blurred = if a > 0.0 { la / a } else { luma(p) };
             let d = amount * (luma(p) - blurred);
             for c in &mut p[..3] {
                 *c = T::from_u32(((*c).into() as f32 + d).round().clamp(0.0, max) as u32);
@@ -457,6 +457,12 @@ mod tests {
         // tiny images don't panic
         let one = apply(&Pixels::Rgba16(vec![1, 2, 3, 4]), 1, &with(Param::Sharpness, 100.0));
         assert!(matches!(one, Pixels::Rgba16(v) if v == [1, 2, 3, 4]));
+        // grey next to fully transparent pixels hiding white: no dark halo
+        let v = [[255, 255, 255, 0].repeat(8), [120, 120, 120, 255].repeat(8)].concat();
+        let Pixels::Rgba8(out) = apply(&Pixels::Rgba8(v), 16, &with(Param::Sharpness, 100.0)) else {
+            panic!()
+        };
+        assert_eq!(&out[8 * 4..], [120, 120, 120, 255].repeat(8).as_slice());
     }
 
     #[test]

@@ -59,19 +59,58 @@ fn set_attributes(p: &Path, a: FILE_FLAGS_AND_ATTRIBUTES) {
     }
 }
 
-/// Temp files left by a crash more than 24 h ago in `dir` are removed.
+/// Temp files left by a crash more than 24 h ago in `dir` are removed. Only the names matching
+/// the temp pattern are listed, not the whole folder (every save runs this).
 pub fn clean_orphans(dir: &Path) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        let old = e
-            .metadata()
+    for name in temp_names(dir) {
+        let path = dir.join(&name);
+        let old = std::fs::symlink_metadata(&path)
             .and_then(|m| m.modified())
             .is_ok_and(|t| SystemTime::now().duration_since(t).unwrap_or_default() > ORPHAN_AGE);
+        let name = name.to_string_lossy();
         if name.starts_with('.') && name.contains(TMP_MARK) && old {
-            let _ = std::fs::remove_file(e.path());
+            let _ = std::fs::remove_file(&path);
         }
     }
+}
+
+/// Names in `dir` matching `.*<TMP_MARK>*` (`FindFirstFileExW`; the caller checks them again,
+/// as the system also matches the 8.3 names).
+fn temp_names(dir: &Path) -> Vec<std::ffi::OsString> {
+    use std::os::windows::ffi::OsStringExt;
+    let pattern = wide(&dir.join(format!(".*{TMP_MARK}*")));
+    let mut data = WIN32_FIND_DATAW::default();
+    // SAFETY: NUL-terminated pattern alive for the call; `data` is the structure the basic
+    // information level fills.
+    let found = unsafe {
+        FindFirstFileExW(
+            PCWSTR(pattern.as_ptr()),
+            FindExInfoBasic,
+            (&mut data as *mut WIN32_FIND_DATAW).cast(),
+            FindExSearchNameMatch,
+            None,
+            FIND_FIRST_EX_LARGE_FETCH,
+        )
+    };
+    let Ok(handle) = found else { return Vec::new() };
+    let mut names = Vec::new();
+    loop {
+        let n = data
+            .cFileName
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(data.cFileName.len());
+        names.push(std::ffi::OsString::from_wide(&data.cFileName[..n]));
+        // SAFETY: open search handle, the same structure.
+        if unsafe { FindNextFileW(handle, &mut data) }.is_err() {
+            break;
+        }
+    }
+    // SAFETY: the handle FindFirstFileExW returned, closed once.
+    unsafe {
+        let _ = FindClose(handle);
+    }
+    names
 }
 
 fn win_err(e: windows::core::Error, dst: &Path) -> SaveError {
@@ -118,6 +157,8 @@ fn write_temp(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) -> Resul
 /// (e.g. decodes the header) and must return true.
 pub fn write_atomic(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) -> Result<(), SaveError> {
     let tmp = write_temp(dst, bytes, verify)?;
+    // attributes of the file being replaced (0 = there is none), given back after the move
+    let previous = attributes(dst) & KEPT_ATTRIBUTES;
     // SAFETY: both paths NUL-terminated and alive for the call.
     let moved = unsafe {
         MoveFileExW(
@@ -130,10 +171,23 @@ pub fn write_atomic(dst: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) ->
         let _ = std::fs::remove_file(&tmp);
         return Err(win_err(e, dst));
     }
-    // the destination now has the temp's attributes: make it visible
-    set_attributes(dst, FILE_ATTRIBUTE_NORMAL);
+    // the destination now has the temp's attributes (hidden): the replaced file's, or plain
+    set_attributes(
+        dst,
+        match previous {
+            0 => FILE_ATTRIBUTE_NORMAL,
+            a => FILE_FLAGS_AND_ATTRIBUTES(a),
+        },
+    );
     Ok(())
 }
+
+/// Attributes `SetFileAttributesW` can give back to a replaced file (read-only refuses the move).
+const KEPT_ATTRIBUTES: u32 = FILE_ATTRIBUTE_HIDDEN.0
+    | FILE_ATTRIBUTE_SYSTEM.0
+    | FILE_ATTRIBUTE_ARCHIVE.0
+    | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED.0
+    | FILE_ATTRIBUTE_OFFLINE.0;
 
 /// Overwrite Original (point 4): `ReplaceFileW` keeps the original's attributes, ACL and creation
 /// time. The previous content stays in a hidden backup next to it, whose path is returned (the app
@@ -222,6 +276,27 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_file_keeps_its_attributes() {
+        let d = dir("attrs");
+        let p = d.join("a.png");
+        std::fs::write(&p, b"original").unwrap();
+        set_attributes(
+            &p,
+            FILE_FLAGS_AND_ATTRIBUTES(FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED.0),
+        );
+        write_atomic(&p, b"new", |_| true).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        let a = attributes(&p);
+        assert_ne!(a & FILE_ATTRIBUTE_HIDDEN.0, 0, "hidden by its owner: stays hidden");
+        assert_ne!(a & FILE_ATTRIBUTE_NOT_CONTENT_INDEXED.0, 0);
+        let q = d.join("new.png");
+        write_atomic(&q, b"new", |_| true).unwrap();
+        assert_eq!(attributes(&q) & FILE_ATTRIBUTE_HIDDEN.0, 0, "a new file is visible");
+        assert_eq!(temps(&d), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn failed_verify_keeps_original() {
         let d = dir("verify");
         let p = d.join("a.png");
@@ -283,17 +358,26 @@ mod tests {
         let d = dir("orphan");
         let orphan = d.join(".x.png.rvtmp-deadbeef");
         let fresh = d.join(".y.png.rvtmp-cafebabe");
-        std::fs::write(&orphan, b"").unwrap();
-        std::fs::write(&fresh, b"").unwrap();
+        let others = [
+            d.join("x.png.rvtmp-deadbeef"),
+            d.join(".x.png"),
+            d.join(".x.png.rvbak-deadbeef"),
+        ];
         let old = SystemTime::now() - Duration::from_secs(25 * 3600);
-        std::fs::File::options()
-            .write(true)
-            .open(&orphan)
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
+        for p in others.iter().chain([&orphan, &fresh]) {
+            std::fs::write(p, b"").unwrap();
+            if *p != fresh {
+                std::fs::File::options()
+                    .write(true)
+                    .open(p)
+                    .unwrap()
+                    .set_modified(old)
+                    .unwrap();
+            }
+        }
         clean_orphans(&d);
         assert!(!orphan.exists() && fresh.exists());
+        assert!(others.iter().all(|p| p.exists()), "only hidden temp files are orphans");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -335,6 +419,17 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), b"one");
         assert!(!hidden(&p));
         assert_eq!(temps(&folder), 0);
+        let orphan = folder.join(".a.png.rvtmp-deadbeef");
+        std::fs::write(&orphan, b"").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(25 * 3600);
+        std::fs::File::options()
+            .write(true)
+            .open(&orphan)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        clean_orphans(&folder);
+        assert!(!orphan.exists(), "found through the \\\\?\\ form");
         let _ = std::fs::remove_dir_all(&d);
     }
 

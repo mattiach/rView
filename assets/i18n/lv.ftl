@@ -101,6 +101,7 @@ rename-label = Faila nosaukums:
 rename-empty = Faila nosaukums nedrīkst būt tukšs.
 rename-bad-char = Faila nosaukumā nedrīkst būt rakstzīme { $char }.
 rename-bad-end = Faila nosaukums nedrīkst beigties ar punktu vai atstarpi.
+rename-reserved = { $name } ir Windows rezervēts un to nevar izmantot kā faila nosaukumu.
 rename-read-only = { $name } ir tikai lasāms.
 rename-exists = Fails ar nosaukumu { $name } jau pastāv.
 rename-failed =

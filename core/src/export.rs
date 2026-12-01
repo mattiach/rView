@@ -199,6 +199,32 @@ impl Flat {
     }
 }
 
+/// Refuse work on a `w`×`h` image that needs `bytes` more than Windows can still commit: an
+/// allocation that fails ends the process, and the unsaved document with it.
+pub fn check_memory(w: u32, h: u32, bytes: u64) -> Result<(), ExportError> {
+    crate::decode::check_memory(w, h, bytes).map_err(|_| ExportError::NotEnoughMemory(w, h))
+}
+
+fn bytes_per_pixel(p: &Pixels) -> u64 {
+    match p {
+        Pixels::Rgba8(_) => 4,
+        Pixels::Rgba16(_) => 8,
+    }
+}
+
+/// `flatten` after checking the memory it needs: the adjusted base and the render, each the
+/// source's size.
+pub fn try_flatten(doc: &DocState, src: &DocSource) -> Result<Flat, ExportError> {
+    // the adjusted base, the render, its rotated copy; sharpness blurs into 8 bytes per pixel
+    let base = !doc.adjust.is_neutral() as u64;
+    let rotated = (doc.orient != crate::orient::Orient::IDENTITY) as u64;
+    let sharp = (doc.adjust.sharpness > 0.0) as u64;
+    let n = src.w as u64 * src.h as u64;
+    let px = n * bytes_per_pixel(&src.pixels);
+    check_memory(src.w, src.h, px * (1 + base + rotated) + n * 8 * sharp)?;
+    Ok(flatten(doc, src))
+}
+
 /// Render the document at full resolution (the source of truth).
 pub fn flatten(doc: &DocState, src: &DocSource) -> Flat {
     let colors = crate::color::srgb_to_doc(src.icc.as_deref());
@@ -221,6 +247,8 @@ pub enum ExportError {
     Dpi(u32),
     #[error("Invalid size: {0} × {1} pixels")]
     Size(u32, u32),
+    #[error("Not enough memory for this image ({0} x {1}). Close other programs or images and try again.")]
+    NotEnoughMemory(u32, u32),
 }
 
 fn enc(e: impl std::fmt::Display) -> ExportError {
@@ -280,6 +308,14 @@ pub fn encode(flat: &Flat, exif: Option<&[u8]>, o: &ExportOptions) -> Result<Vec
     {
         return Err(ExportError::Dpi(d));
     }
+    // the resized copy, the flattened copy, the samples handed to the encoder and its output
+    let (ow, oh) = o.out_size(flat.w, flat.h);
+    let resizing = (ow, oh) != (flat.w, flat.h);
+    if resizing && !crate::resample::allowed(flat.w, flat.h, ow, oh) {
+        return Err(ExportError::Size(ow, oh));
+    }
+    let copies = 2 + resizing as u64 + o.flatten as u64;
+    check_memory(ow, oh, ow as u64 * oh as u64 * bytes_per_pixel(&flat.pixels) * copies)?;
     let resized;
     let flat = match o.size {
         Some(s) if s != (flat.w, flat.h) => {

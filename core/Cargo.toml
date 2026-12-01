@@ -34,6 +34,11 @@ skrifa = "0.40.0"
 rayon = "1.12.0"
 # Base64 images and data URLs (already in the build through resvg and ureq)
 base64 = "0.23.1"
+# SVGZ decompressed with a size limit; GIF/APNG frame counts without compositing (already in
+# the build through resvg and image)
+flate2 = "1.1.11"
+gif = "0.14.2"
+png = "0.18.1"
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_System_Com",
@@ -48,8 +53,6 @@ windows = { version = "0.62.2", features = [
 
 [dev-dependencies]
 trash = "5.3.0"
-png = "0.18.1"
-gif = "0.14.2"
 windows = { version = "0.62.2", features = [
   "Win32_Devices_Display",
   "Win32_Graphics_Gdi",

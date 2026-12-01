@@ -134,19 +134,28 @@ fn open_jxl(bytes: &[u8]) -> Result<(Option<Vec<u8>>, Loops, FrameIter<'_>), Str
 /// More than one frame (play automatically only then).
 pub fn is_animated(bytes: &[u8], format: Format) -> bool {
     match format {
-        Format::Gif => open(bytes, format).is_ok_and(|(_, _, mut it)| it.next().is_some() && it.next().is_some()),
-        Format::Png => {
-            image::codecs::png::PngDecoder::new(Cursor::new(bytes))
-                .and_then(|d| d.is_apng())
-                .unwrap_or(false)
-                && open(bytes, format).is_ok_and(|(_, _, mut it)| it.next().is_some() && it.next().is_some())
-        }
+        Format::Gif => gif_has_two_frames(bytes),
+        // the frame count of the animation control chunk, read with the header
+        Format::Png => png::Decoder::new(Cursor::new(bytes))
+            .read_info()
+            .is_ok_and(|r| r.info().animation_control.is_some_and(|a| a.num_frames > 1)),
         Format::Webp => image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).is_ok_and(|d| d.has_animation()),
         Format::Jxl => jxl_oxide::JxlImage::builder()
             .read(Cursor::new(bytes))
             .is_ok_and(|i| i.image_header().metadata.animation.is_some() && i.num_loaded_keyframes() > 1),
         _ => false,
     }
+}
+
+/// A second frame after the first, found without decoding or compositing any pixels. A broken
+/// second frame still counts: the player then reports its error, as it did when it decoded it.
+fn gif_has_two_frames(bytes: &[u8]) -> bool {
+    let mut opts = gif::DecodeOptions::new();
+    opts.skip_frame_decoding(true);
+    let Ok(mut d) = opts.read_info(Cursor::new(bytes)) else {
+        return false;
+    };
+    matches!(d.next_frame_info(), Ok(Some(_))) && !matches!(d.next_frame_info(), Ok(None))
 }
 
 /// Frame `n` (0-based) in the source colour space, for "Save Frame As", plus the ICC.

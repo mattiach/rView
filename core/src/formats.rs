@@ -208,6 +208,7 @@ mod tests {
     #[test]
     fn installer_lists_every_extension() {
         let iss = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../dist/win/rview.iss")).unwrap();
+        let wxs = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../dist/win/rview.wxs")).unwrap();
         for (e, f) in EXTENSIONS {
             let prog = if *f == Format::Project {
                 "rView.Project"
@@ -217,7 +218,11 @@ mod tests {
             let line =
                 format!(r#"Subkey: "Software\Classes\.{e}\OpenWithProgids"; ValueType: string; ValueName: "{prog}""#);
             assert!(iss.contains(&line), "rview.iss lacks .{e}");
+            let line = format!(r#"Key="Software\Classes\.{e}\OpenWithProgids" Name="{prog}""#);
+            assert!(wxs.contains(&line), "rview.wxs lacks .{e}");
         }
+        // and nothing more: one entry per extension
+        assert_eq!(wxs.matches(r"\OpenWithProgids").count(), EXTENSIONS.len(), "rview.wxs");
         assert!(iss.contains(&format!("#define AppVersion \"{}\"", env!("CARGO_PKG_VERSION"))));
     }
 

@@ -6,8 +6,9 @@ Issues and pull requests are welcome. How the code is organised: [ARCHITECTURE.m
 
 - Windows 11 x64 and a DirectX 12 adapter (WARP works for the tests, slower).
 - Rust 1.97.1, pinned in `rust-toolchain.toml`: `rustup` installs it on the first build.
-- Optional: [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer, Python 3 for the test
-  fixtures and `THIRD-PARTY-NOTICES.txt`.
+- Optional: [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the setup exe, WiX 5 for the MSI
+  (`winget install Microsoft.DotNet.SDK.8`, then `dotnet tool install --global wix --version 5.0.2`), Python 3
+  for the test fixtures and `THIRD-PARTY-NOTICES.txt`.
 
 ## Build and run
 
@@ -83,8 +84,8 @@ Results and method: [docs/performance.md](docs/performance.md).
 ## New version
 
 `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 1.2.0` sets the version in `Cargo.toml` and
-`dist\win\rview.iss`, builds `rview.exe`, regenerates `THIRD-PARTY-NOTICES.txt` and, if Inno Setup 6 is
-installed, builds `target\installer\rview-1.2.0-setup-x64.exe`. Everything stays on your machine: the script
-publishes nothing.
+`dist\win\rview.iss`, builds `rview.exe`, regenerates `THIRD-PARTY-NOTICES.txt` and builds the installers in
+`target\installer`: `rview-1.2.0-setup-x64.exe` if Inno Setup 6 is installed, `rview-1.2.0-x64.msi`
+(`dist\win\rview.wxs`) if WiX 5 is. Everything stays on your machine: the script publishes nothing.
 
 Code signing needs your own certificate: see the comments at the top of `dist\win\rview.iss`.

@@ -101,6 +101,7 @@ rename-label = Tiedostonimi:
 rename-empty = Tiedostonimi ei voi olla tyhjä.
 rename-bad-char = Tiedostonimessä ei voi olla merkkiä { $char }.
 rename-bad-end = Tiedostonimi ei voi päättyä pisteeseen tai välilyöntiin.
+rename-reserved = { $name } on Windowsin varaama, eikä sitä voi käyttää tiedostonimenä.
 rename-read-only = { $name } on vain luku -tilassa.
 rename-exists = Tiedosto nimeltä { $name } on jo olemassa.
 rename-failed =

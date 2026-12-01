@@ -140,7 +140,7 @@ fn expand(r: RectU, by: u32, w: u32, h: u32) -> RectU {
     }
 }
 
-fn intersect(a: RectU, b: RectU) -> Option<RectU> {
+pub(super) fn intersect(a: RectU, b: RectU) -> Option<RectU> {
     let x0 = a.x.max(b.x);
     let y0 = a.y.max(b.y);
     let x1 = (a.x + a.w).min(b.x + b.w);

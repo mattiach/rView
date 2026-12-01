@@ -36,6 +36,10 @@ pub fn decode_preview(bytes: &[u8]) -> Option<DecodedImage> {
     if image.pixel_format().has_black() {
         return None;
     }
+    // the preview is rendered at full resolution: the same limits as the full decode
+    let (w, h) = (image.width(), image.height());
+    check_size(w, h).ok()?;
+    check_memory(w, h, w as u64 * h as u64 * 24).ok()?;
     // Only files encoded in several passes have something meaningful early: measured on a
     // non-progressive 25 MP file the partial render cost 94 % of the full decode and showed
     // undecoded regions (mean error 70); on the libjxl progressive conformance file it is ~35 %

@@ -461,7 +461,10 @@ pub fn png_format() -> u32 {
 }
 
 /// The clipboard, open for this scope (retried: another process may hold it briefly).
-struct Clipboard;
+struct Clipboard {
+    /// Message-only window created to own the clipboard, destroyed after it is closed.
+    created: Option<HWND>,
+}
 
 impl Clipboard {
     fn open(owner: Option<HWND>) -> Result<Clipboard, String> {
@@ -469,11 +472,31 @@ impl Clipboard {
         for _ in 0..20 {
             // SAFETY: owner is a window of this thread or None.
             if unsafe { OpenClipboard(owner) }.is_ok() {
-                return Ok(Clipboard);
+                return Ok(Clipboard { created: None });
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         Err(t("clipboard-busy"))
+    }
+
+    /// Open to replace the content. Without an owner window, `EmptyClipboard` leaves the
+    /// clipboard without an owner and `SetClipboardData` is documented to fail: a caller with no
+    /// window (a worker thread) gets a message-only window of its own for the transaction.
+    fn open_for_write(owner: Option<HWND>) -> Result<Clipboard, String> {
+        let created = match owner {
+            Some(_) => None,
+            None => message_window(),
+        };
+        match Self::open(owner.or(created)) {
+            Ok(mut c) => {
+                c.created = created;
+                Ok(c)
+            }
+            Err(e) => {
+                destroy_window(created);
+                Err(e)
+            }
+        }
     }
 }
 
@@ -482,6 +505,40 @@ impl Drop for Clipboard {
         // SAFETY: opened by this thread.
         unsafe {
             let _ = windows::Win32::System::DataExchange::CloseClipboard();
+        }
+        // the data stays on the clipboard when its owner window is destroyed (none is delayed)
+        destroy_window(self.created.take());
+    }
+}
+
+/// A message-only window of the calling thread (`HWND_MESSAGE` parent), None if it can't be made.
+fn message_window() -> Option<HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
+    // SAFETY: a system window class, no creation data; the window is destroyed by its creator.
+    unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            windows::core::w!("STATIC"),
+            PCWSTR::null(),
+            WINDOW_STYLE::default(),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            None,
+            None,
+        )
+    }
+    .ok()
+}
+
+fn destroy_window(h: Option<HWND>) {
+    if let Some(h) = h {
+        // SAFETY: a window this thread created.
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(h);
         }
     }
 }
@@ -526,7 +583,7 @@ pub fn dibv5_bytes(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     le(h); // bV5Height > 0: bottom-up, what most readers expect
     le(1 | (32 << 16)); // planes = 1, bit count = 32
     le(3); // BI_BITFIELDS
-    le(w * h * 4); // size image
+    le(u32::try_from(w as u64 * h as u64 * 4).unwrap_or(0)); // size image (0 = not given, above 4 GiB)
     le(2835); // 72 dpi
     le(2835);
     le(0); // colours used
@@ -560,7 +617,7 @@ pub fn clipboard_set(owner: Option<HWND>, png: &[u8], dibv5: &[u8], files: &[Pat
     use windows::Win32::Foundation::GlobalFree;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
-    let _c = Clipboard::open(owner)?;
+    let _c = Clipboard::open_for_write(owner)?;
     let hdrop = hdrop_bytes(files);
     // SAFETY: clipboard open by this thread; on success the system owns each handle.
     unsafe {
@@ -581,7 +638,7 @@ pub fn clipboard_set_text(owner: Option<HWND>, text: &str) -> Result<(), String>
     use windows::Win32::Foundation::{GlobalFree, HANDLE};
     use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
     let utf16: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
-    let _c = Clipboard::open(owner)?;
+    let _c = Clipboard::open_for_write(owner)?;
     // SAFETY: clipboard open by this thread; on success the system owns the handle.
     unsafe {
         EmptyClipboard().map_err(|e| e.message())?;

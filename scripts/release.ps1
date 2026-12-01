@@ -1,6 +1,7 @@
 # Build a release locally: set the version in Cargo.toml and the installer script, build rview.exe,
-# regenerate THIRD-PARTY-NOTICES.txt and, with Inno Setup 6, build the installer. Nothing is
-# published.
+# regenerate THIRD-PARTY-NOTICES.txt and build the installers: the setup exe with Inno Setup 6, the MSI
+# with WiX 5 (`dotnet tool install --global wix --version 5.0.2`); each is skipped if its tool is
+# missing. Nothing is published.
 #   powershell -ExecutionPolicy Bypass -File scripts\release.ps1 1.2.0
 param([Parameter(Mandatory = $true)][string]$Version)
 
@@ -26,15 +27,26 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     python scripts\third_party_notices.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $built = @('target\release\rview.exe')
     $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
     if (-not (Test-Path $iscc)) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
     if (Test-Path $iscc) {
         & $iscc /Q dist\win\rview.iss
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        Write-Host "rView ${Version}: target\release\rview.exe, target\installer\rview-$Version-setup-x64.exe"
+        $built += "target\installer\rview-$Version-setup-x64.exe"
     } else {
-        Write-Host "rView ${Version}: target\release\rview.exe (Inno Setup 6 not found, no installer)"
+        Write-Host 'Inno Setup 6 not found: no setup exe'
     }
+    if (Get-Command wix -ErrorAction SilentlyContinue) {
+        $msi = "target\installer\rview-$Version-x64.msi"
+        wix build dist\win\rview.wxs -arch x64 -d "Version=$Version" -o $msi
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Remove-Item target\installer\*.wixpdb -ErrorAction SilentlyContinue
+        $built += $msi
+    } else {
+        Write-Host 'WiX not found (dotnet tool install --global wix --version 5.0.2): no MSI'
+    }
+    Write-Host "rView ${Version}: $($built -join ', ')"
     Write-Host "Changed: Cargo.toml, Cargo.lock, dist\win\rview.iss, THIRD-PARTY-NOTICES.txt"
 } finally {
     Pop-Location

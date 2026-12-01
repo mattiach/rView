@@ -84,11 +84,17 @@ pub fn long_path(p: &Path) -> PathBuf {
 }
 
 /// Path for direct Win32 calls: `\\?\` form above MAX_PATH (std does the same internally), so
-/// long paths work without the long-path manifest (test executables have none).
+/// long paths work without the long-path manifest (test executables have none). The path is made
+/// absolute and normalised first (`GetFullPathNameW`): Windows takes a `\\?\` path literally,
+/// so a relative one or one with `.` or `..` would not be found.
 pub fn win_path(p: &Path) -> Vec<u16> {
     let w: Vec<u16> = p.as_os_str().encode_wide().collect();
     let bs = b'\\' as u16;
     if w.len() < 248 || w.starts_with(&[bs, bs, b'?' as u16]) {
+        return w;
+    }
+    let w: Vec<u16> = std::path::absolute(p).map_or(w, |a| a.as_os_str().encode_wide().collect());
+    if w.starts_with(&[bs, bs, b'?' as u16]) || w.starts_with(&[bs, bs, b'.' as u16, bs]) {
         return w;
     }
     let mut v: Vec<u16> = if w.starts_with(&[bs, bs]) {
@@ -435,6 +441,28 @@ mod tests {
         let gone = d.join("missing").join("x.png");
         assert_eq!(long_path(&gone), gone, "a missing path is returned unchanged");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn long_relative_and_dotted_paths_are_normalised() {
+        let as_path = |w: Vec<u16>| {
+            PathBuf::from(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(
+                &w,
+            ))
+        };
+        let long = "a".repeat(120);
+        let rel = PathBuf::from(format!("{long}\\..\\{long}\\{long}.png"));
+        let got = as_path(win_path(&rel)).to_string_lossy().into_owned();
+        let cwd = std::env::current_dir().unwrap();
+        let want = format!(r"\\?\{}\{long}\{long}.png", cwd.display());
+        assert_eq!(got, want, "absolute, `..` resolved, then prefixed");
+        let unc = PathBuf::from(format!(r"\\host\share\{long}\.\{long}\x.png"));
+        assert_eq!(
+            as_path(win_path(&unc)).to_string_lossy(),
+            format!(r"\\?\UNC\host\share\{long}\{long}\x.png")
+        );
+        let short = Path::new(r"C:\a\..\b.png");
+        assert_eq!(as_path(win_path(short)), short, "below MAX_PATH: unchanged");
     }
 
     #[test]

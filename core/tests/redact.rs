@@ -509,3 +509,34 @@ fn loupe_magnifies_the_image_and_its_redactions() {
         assert_eq!(px(&c, 90, x - 20, y - 10), at(&out.2, x, y), "cropped loupe at {x},{y}");
     }
 }
+
+#[test]
+fn loupe_near_the_right_and_bottom_edges_still_magnifies() {
+    let (w, h) = (120u32, 80u32);
+    let src: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let (bx, by) = ((i % w) / 10, (i / w) / 10);
+            [(bx * 20) as u8, (by * 30) as u8, ((bx + by) * 7) as u8, 255]
+        })
+        .collect();
+    let loupe = |c: PointF| {
+        let doc = DocState::new(w, h);
+        let shape = Shape {
+            id: doc.peek_id(),
+            geom: Geom::Loupe {
+                center: c,
+                radius: 20.0,
+                zoom: 2.0,
+            },
+            style: Style::default_for(ShapeKind::Loupe),
+        };
+        let doc = doc.apply(&Edit::AddShape(shape)).unwrap();
+        render(&doc, &Source { w, h, rgba: &src }, &same).2
+    };
+    // its area crosses the right edge: (98, 52) shows the image at (104, 55)
+    let out = loupe(PointF { x: 110.0, y: 58.0 });
+    assert_eq!(px(&out, w, 98, 52), px(&src, w, 104, 55));
+    // and the bottom one: (48, 63) shows (54, 69)
+    let out = loupe(PointF { x: 60.0, y: 75.0 });
+    assert_eq!(px(&out, w, 48, 63), px(&src, w, 54, 69));
+}

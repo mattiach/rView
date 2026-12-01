@@ -101,6 +101,7 @@ rename-label = ファイル名:
 rename-empty = ファイル名を空にすることはできません。
 rename-bad-char = ファイル名に文字 { $char } は使用できません。
 rename-bad-end = ファイル名の末尾にピリオドや空白は使用できません。
+rename-reserved = { $name } は Windows で予約されているため、ファイル名には使用できません。
 rename-read-only = { $name } は読み取り専用です。
 rename-exists = { $name } という名前のファイルは既に存在します。
 rename-failed =

@@ -272,16 +272,25 @@ pub fn draw_shapes_on(pm: &mut PixmapMut, shapes: &[Arc<Shape>], t: Transform, r
 }
 
 /// The image under the shapes in `rect` (source + redaction patches), premultiplied RGBA8, for
-/// loupes in the export (8 bit: a loupe of a 16-bit document is drawn from 8-bit pixels).
+/// loupes in the export (8 bit: a loupe of a 16-bit document is drawn from 8-bit pixels). A
+/// rectangle past the right or bottom edge is cut there (its origin stays).
 pub fn base_pixmap(src: SrcPx, img_w: u32, rect: RectU, patches: &[Arc<Patch>]) -> Option<Pixmap> {
-    let row = rect.w as usize * 4;
     let img_h = match src {
         SrcPx::R8(v) => v.len() / 4 / img_w as usize,
         SrcPx::R16(v) => v.len() / 4 / img_w as usize,
     } as u32;
-    if rect.w == 0 || rect.h == 0 || rect.x + rect.w > img_w || rect.y + rect.h > img_h {
+    if rect.x >= img_w || rect.y >= img_h {
         return None;
     }
+    let rect = RectU {
+        w: rect.w.min(img_w - rect.x),
+        h: rect.h.min(img_h - rect.y),
+        ..rect
+    };
+    if rect.w == 0 || rect.h == 0 {
+        return None;
+    }
+    let row = rect.w as usize * 4;
     let mut buf = vec![0u8; row * rect.h as usize];
     for y in 0..rect.h as usize {
         let s = ((rect.y as usize + y) * img_w as usize + rect.x as usize) * 4;
@@ -295,13 +304,16 @@ pub fn base_pixmap(src: SrcPx, img_w: u32, rect: RectU, patches: &[Arc<Patch>]) 
             }
         }
     }
+    // only the patches under the loupe, converted to 8 bit if needed
     let p8: Vec<Arc<Patch>> = patches
         .iter()
-        .map(|p| {
-            Arc::new(Patch {
+        .filter(|p| super::redact::intersect(p.rect, rect).is_some())
+        .map(|p| match p.pixels {
+            Pixels::Rgba8(_) => p.clone(),
+            Pixels::Rgba16(_) => Arc::new(Patch {
                 rect: p.rect,
                 pixels: Pixels::Rgba8(crate::color::rgba8(p.pixels.clone())),
-            })
+            }),
         })
         .collect();
     super::redact::paste(&mut buf, rect, &p8, |p| match p {

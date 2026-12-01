@@ -101,6 +101,7 @@ rename-label = Název souboru:
 rename-empty = Název souboru nesmí být prázdný.
 rename-bad-char = Název souboru nesmí obsahovat znak { $char }.
 rename-bad-end = Název souboru nesmí končit tečkou ani mezerou.
+rename-reserved = { $name } je vyhrazeno systémem Windows a nelze ho použít jako název souboru.
 rename-read-only = { $name } je jen pro čtení.
 rename-exists = Soubor s názvem { $name } již existuje.
 rename-failed =

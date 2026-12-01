@@ -101,6 +101,7 @@ rename-label = Ime datoteke:
 rename-empty = Ime datoteke ne sme biti prazno.
 rename-bad-char = Ime datoteke ne sme vsebovati znaka { $char }.
 rename-bad-end = Ime datoteke se ne sme končati s piko ali presledkom.
+rename-reserved = { $name } je rezervirano v sistemu Windows in ga ni mogoče uporabiti kot ime datoteke.
 rename-read-only = { $name } je samo za branje.
 rename-exists = Datoteka z imenom { $name } že obstaja.
 rename-failed =

@@ -16,9 +16,29 @@ fn fontdb() -> Arc<usvg::fontdb::Database> {
     .clone()
 }
 
+/// Largest SVG an SVGZ may expand to: gzip reaches ~1000:1, so a small file could otherwise
+/// fill the memory before any other limit is checked.
+const MAX_SVGZ: u64 = 256 << 20;
+
+fn decompress(bytes: &[u8], limit: u64) -> Result<Vec<u8>, DecodeError> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(limit + 1)
+        .read_to_end(&mut out)
+        .map_err(corrupt)?;
+    if out.len() as u64 > limit {
+        return Err(DecodeError::Corrupt(format!(
+            "The compressed SVG expands to more than {} MiB",
+            limit >> 20
+        )));
+    }
+    Ok(out)
+}
+
 pub fn decode(bytes: &[u8], target: u32) -> Result<DecodedImage, DecodeError> {
     let data = if bytes.starts_with(&[0x1F, 0x8B]) {
-        std::borrow::Cow::Owned(usvg::decompress_svgz(bytes).map_err(corrupt)?)
+        std::borrow::Cow::Owned(decompress(bytes, MAX_SVGZ)?)
     } else {
         std::borrow::Cow::Borrowed(bytes)
     };
@@ -78,6 +98,29 @@ mod tests {
         );
         let d = super::decode(svg.as_bytes(), 4).unwrap();
         crate::color::rgba8(d.pixels)[..4].to_vec()
+    }
+
+    #[test]
+    fn svgz_expansion_is_bounded() {
+        use std::io::Write;
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>";
+        let gz = |data: &[u8]| {
+            let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+            e.write_all(data).unwrap();
+            e.finish().unwrap()
+        };
+        assert_eq!(super::decode(&gz(svg), 4).unwrap().size.w, 4, "a normal SVGZ opens");
+        let bomb = gz(&vec![b' '; 4 << 20]);
+        assert!(bomb.len() < 64 << 10, "{} bytes", bomb.len());
+        assert!(
+            super::decompress(&bomb, 1 << 20).is_err(),
+            "expansion above the limit refused"
+        );
+        assert_eq!(
+            super::decompress(&bomb, 4 << 20).unwrap().len(),
+            4 << 20,
+            "at the limit"
+        );
     }
 
     #[test]

@@ -101,6 +101,7 @@ rename-label = Nazwa pliku:
 rename-empty = Nazwa pliku nie może być pusta.
 rename-bad-char = Nazwa pliku nie może zawierać znaku { $char }.
 rename-bad-end = Nazwa pliku nie może kończyć się kropką ani spacją.
+rename-reserved = Nazwa { $name } jest zarezerwowana przez system Windows i nie może być nazwą pliku.
 rename-read-only = { $name } jest tylko do odczytu.
 rename-exists = Plik o nazwie { $name } już istnieje.
 rename-failed =

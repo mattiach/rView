@@ -49,7 +49,9 @@ impl TextEdit {
     /// Apply a command to `text` (laid out as `l`); `extend` = Shift held. Returns the new text.
     pub fn apply(&mut self, text: &str, l: &Layout, cmd: Cmd, extend: bool) -> String {
         let mut s = text.to_string();
-        self.cursor = self.cursor.min(s.len());
+        // on a char boundary: a byte index inside a char would panic below
+        self.cursor = s.floor_char_boundary(self.cursor);
+        self.anchor = self.anchor.map(|a| s.floor_char_boundary(a));
         let moving = matches!(cmd, Cmd::Left | Cmd::Right | Cmd::Up | Cmd::Down | Cmd::Home | Cmd::End);
         if moving {
             if extend {
@@ -212,6 +214,27 @@ mod tests {
         s = e.apply(&s, &l, Cmd::SelectAll, false);
         s = e.apply(&s, &l, Cmd::Delete, false);
         assert_eq!((s.as_str(), e.cursor), ("", 0));
+    }
+
+    #[test]
+    fn lines_ending_in_cr_keep_their_byte_offsets() {
+        for (s, second) in [("ab\réé", vec![3, 5, 7]), ("ab\n\réé", vec![4, 6, 8])] {
+            let l = lay(s);
+            assert_eq!(l.lines.len(), 2, "{s:?}");
+            let stops: Vec<usize> = l.lines[1].2.iter().map(|x| x.0).collect();
+            assert_eq!(stops, second, "{s:?}");
+            let mut e = ed();
+            let t = e.apply(s, &l, Cmd::SelectAll, false);
+            let t = e.apply(&t, &l, Cmd::End, false);
+            assert_eq!(e.apply(&t, &l, Cmd::Insert("x".into()), false), format!("{s}x"));
+        }
+        let mut e = ed();
+        e.cursor = 3;
+        assert_eq!(
+            e.apply("abé", &lay("abé"), Cmd::Insert("x".into()), false),
+            "abxé",
+            "inside a char"
+        );
     }
 
     #[test]

@@ -1,0 +1,215 @@
+<!-- rView MSI (WiX 5), the same install as dist\win\rview.iss for deployment tools: for all users
+     (Program Files, HKLM), Start menu shortcut, "Open with" for every supported extension and Default apps
+     registration, without taking over the user's current defaults. Built by scripts\release.ps1 after
+     the release build of rview.exe; paths are relative to the repository root.
+     The extension lines mirror rview.iss; the test `installer_lists_every_extension` (core/src/formats.rs)
+     fails if either drifts from core/src/formats.rs.
+     Keep UpgradeCode fixed forever: it is how a new version replaces the old one. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="rView" Manufacturer="mattiach" Version="$(Version)" Scope="perMachine"
+           UpgradeCode="7FDF6AA1-B69E-495C-B12B-2B2472701608">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="rview.ico" SourceFile="target\release\rview.ico" />
+    <Property Id="ARPPRODUCTICON" Value="rview.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mattiach/rview" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="rView">
+        <Component Id="Exe">
+          <File Id="rview.exe" Source="target\release\rview.exe" KeyPath="yes" />
+          <File Source="target\release\rview.ico" />
+          <File Source="LICENSE.md" />
+          <File Source="THIRD-PARTY-NOTICES.txt" />
+        </Component>
+        <Directory Id="Licenses" Name="licenses">
+          <Component Id="Lato">
+            <File Source="assets\fonts\OFL.txt" Name="Lato-OFL.txt" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenu" Name="rView" Target="[#rview.exe]" WorkingDirectory="INSTALLFOLDER"
+                  Icon="rview.ico" />
+        <RegistryValue Root="HKLM" Key="Software\rView" Name="StartMenuShortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Component Id="FileTypes" Directory="INSTALLFOLDER">
+      <!-- the file types -->
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Image" Type="string" Value="Image (rView)" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Image\DefaultIcon" Type="string" Value="[INSTALLFOLDER]rview.ico" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Image\shell\open\command" Type="string" Value="&quot;[#rview.exe]&quot; &quot;%1&quot;" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Project" Type="string" Value="rView Markup project" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Project\DefaultIcon" Type="string" Value="[INSTALLFOLDER]rview.ico" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\rView.Project\shell\open\command" Type="string" Value="&quot;[#rview.exe]&quot; &quot;%1&quot;" />
+      <!-- "Open with" entry and Default apps (Windows 11) -->
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe" Name="FriendlyAppName" Type="string" Value="rView" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\shell\open\command" Type="string" Value="&quot;[#rview.exe]&quot; &quot;%1&quot;" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities" Name="ApplicationName" Type="string" Value="rView" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities" Name="ApplicationDescription" Type="string" Value="Fast image viewer with Markup" />
+      <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="rView" Type="string" Value="Software\rView\Capabilities" />
+      <!-- extensions (mirroring rview.iss) -->
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jpg\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jpg" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jpg" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jpeg\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jpeg" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jpeg" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jpe\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jpe" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jpe" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jfi\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jfi" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jfi" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jfif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jfif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jfif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.png\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".png" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".png" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.gif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".gif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".gif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.webp\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".webp" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".webp" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.tif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".tif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".tif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.tiff\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".tiff" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".tiff" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.bmp\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".bmp" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".bmp" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.ico\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".ico" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".ico" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.cur\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".cur" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".cur" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.icns\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".icns" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".icns" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.tga\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".tga" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".tga" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.pbm\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".pbm" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".pbm" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.pgm\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".pgm" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".pgm" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.ppm\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".ppm" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".ppm" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.pam\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".pam" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".pam" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.qoi\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".qoi" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".qoi" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.hdr\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".hdr" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".hdr" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.exr\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".exr" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".exr" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.dds\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".dds" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".dds" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jxl\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jxl" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jxl" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.svg\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".svg" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".svg" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.svgz\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".svgz" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".svgz" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.heic\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".heic" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".heic" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.heics\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".heics" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".heics" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.heif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".heif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".heif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.heifs\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".heifs" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".heifs" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.hif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".hif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".hif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.avif\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".avif" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".avif" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.jxr\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".jxr" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".jxr" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.wdp\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".wdp" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".wdp" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.dng\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".dng" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".dng" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.cr2\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".cr2" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".cr2" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.cr3\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".cr3" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".cr3" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.nef\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".nef" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".nef" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.nrw\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".nrw" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".nrw" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.arw\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".arw" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".arw" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.orf\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".orf" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".orf" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.rw2\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".rw2" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".rw2" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.raf\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".raf" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".raf" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.pef\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".pef" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".pef" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.srw\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".srw" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".srw" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.rvm\OpenWithProgids" Name="rView.Project" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".rvm" Type="string" Value="rView.Project" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.wbmp\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".wbmp" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".wbmp" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.xbm\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".xbm" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".xbm" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.xpm\OpenWithProgids" Name="rView.Image" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\rView\Capabilities\FileAssociations" Name=".xpm" Type="string" Value="rView.Image" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\rview.exe\SupportedTypes" Name=".xpm" Type="string" Value="" />
+    </Component>
+
+    <Feature Id="Main">
+      <ComponentRef Id="Exe" />
+      <ComponentRef Id="Lato" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="FileTypes" />
+    </Feature>
+  </Package>
+</Wix>

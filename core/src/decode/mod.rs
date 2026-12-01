@@ -12,6 +12,9 @@ use std::sync::Arc;
 
 /// Refuse images above 2 gigapixels, checked from the header before decoding.
 pub const MAX_PIXELS: u64 = 2_000_000_000;
+/// And above 2^26 pixels per side: a row of 16-bit RGBA then still fits the u32 byte counts of
+/// the GPU uploads and the clipboard.
+pub const MAX_SIDE: u32 = 1 << 26;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SizeU {
@@ -60,7 +63,7 @@ pub enum DecodeError {
     Unsupported,
     #[error("{0}")]
     Corrupt(String),
-    #[error("Image is too large ({w} x {h}); the limit is 2 gigapixels")]
+    #[error("Image is too large ({w} x {h}); the limits are 2 gigapixels and 67,108,864 pixels per side")]
     TooLarge { w: u32, h: u32 },
     #[error("Not enough memory to open this image ({w} x {h}). Close other programs or images and try again.")]
     NotEnoughMemory { w: u32, h: u32 },
@@ -91,7 +94,7 @@ pub(crate) fn check_size(w: u32, h: u32) -> Result<(), DecodeError> {
     if w == 0 || h == 0 {
         return Err(DecodeError::Corrupt("Image has zero size".into()));
     }
-    if w as u64 * h as u64 > MAX_PIXELS {
+    if w as u64 * h as u64 > MAX_PIXELS || w.max(h) > MAX_SIDE {
         return Err(DecodeError::TooLarge { w, h });
     }
     Ok(())
@@ -300,6 +303,52 @@ mod tests {
             let enough = with_available(Some(MEMORY_MARGIN + (1 << 30)), || decode(bytes, None, &opts));
             assert_eq!(enough.unwrap().size, SizeU { w, h });
         }
+    }
+
+    #[test]
+    fn a_jpeg_preview_must_be_reduced() {
+        let mut jpeg = Vec::new();
+        image::DynamicImage::from(image::RgbImage::new(600, 400))
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        let p = decode_preview(&jpeg, Format::Jpeg, 100).expect("1/2 or less still covers 100 px");
+        assert!(p.size.w < 600, "{:?}", p.size);
+        assert!(
+            decode_preview(&jpeg, Format::Jpeg, 400).is_none(),
+            "600 / 2 < 400: no preview, only the full decode"
+        );
+    }
+
+    #[test]
+    fn an_export_is_refused_when_memory_is_short() {
+        let (w, h) = (2000u32, 1500u32);
+        let flat = crate::export::Flat {
+            w,
+            h,
+            pixels: Pixels::Rgba8(vec![255; w as usize * h as usize * 4]),
+            icc: None,
+        };
+        let o = crate::export::ExportOptions {
+            format: crate::export::ExportFormat::Png,
+            jpeg_quality: 90,
+            background: [255; 3],
+            flatten: false,
+            dpi: None,
+            size: None,
+            preset: crate::settings::MetadataPreset::StripAll,
+        };
+        let short = with_available(Some(MEMORY_MARGIN + (1 << 20)), || {
+            crate::export::encode(&flat, None, &o)
+        });
+        assert!(
+            matches!(short, Err(crate::export::ExportError::NotEnoughMemory(2000, 1500))),
+            "{:?}",
+            short.err()
+        );
+        let enough = with_available(Some(MEMORY_MARGIN + (1 << 30)), || {
+            crate::export::encode(&flat, None, &o)
+        });
+        assert!(enough.is_ok());
     }
 
     #[test]

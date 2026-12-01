@@ -101,6 +101,7 @@ rename-label = Failo vardas:
 rename-empty = Failo vardas negali būti tuščias.
 rename-bad-char = Failo varde negali būti simbolio { $char }.
 rename-bad-end = Failo vardas negali baigtis tašku ar tarpu.
+rename-reserved = { $name } yra rezervuotas „Windows“ ir negali būti naudojamas kaip failo vardas.
 rename-read-only = { $name } yra tik skaitomas.
 rename-exists = Failas vardu { $name } jau yra.
 rename-failed =

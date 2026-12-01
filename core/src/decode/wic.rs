@@ -199,7 +199,8 @@ fn container_exif(bytes: &[u8]) -> SourceMeta {
 }
 
 /// Reduced JPEG decode using the codec's DCT scaling: the smallest 1/2^k scale (k ≤ 3) whose
-/// longest side is still ≥ `min_side`. Returns 8-bit RGBA with orientation applied.
+/// longest side is still ≥ `min_side`; `Unsupported` when even 1/2 is below it. Returns 8-bit
+/// RGBA with orientation applied.
 pub fn decode_jpeg_scaled(bytes: &[u8], min_side: u32) -> Result<DecodedImage, DecodeError> {
     let e = |err| win_err(Format::Jpeg, err);
     let wic = open(bytes).map_err(e)?;
@@ -209,7 +210,12 @@ pub fn decode_jpeg_scaled(bytes: &[u8], min_side: u32) -> Result<DecodedImage, D
     while s > 1 && w.max(h) / s < min_side {
         s /= 2;
     }
+    // no reduction possible: the "preview" would be a second full decode next to the real one
+    if s == 1 {
+        return Err(DecodeError::Unsupported);
+    }
     let (mut tw, mut th) = (w.div_ceil(s), h.div_ceil(s));
+    check_memory(tw, th, tw as u64 * th as u64 * 8)?;
     // SAFETY: COM calls; buffer sized from the snapped dimensions and the native pixel format.
     let (rgba, tw, th) = unsafe {
         let t: IWICBitmapSourceTransform = wic.frame.cast().map_err(e)?;

@@ -22,9 +22,10 @@ const LATO: [&[u8]; 4] = [
 
 struct Fonts {
     sys: FontSystem,
-    system_loaded: bool,
     /// (text, font, width, align) → layout cache.
     cache: HashMap<String, Arc<Layout>>,
+    /// Bytes of text and glyphs held by the cache.
+    cached: usize,
 }
 
 fn fonts() -> MutexGuard<'static, Fonts> {
@@ -37,8 +38,8 @@ fn fonts() -> MutexGuard<'static, Fonts> {
         db.set_sans_serif_family(DEFAULT_FAMILY);
         Mutex::new(Fonts {
             sys: FontSystem::new_with_locale_and_db("en-US".into(), db),
-            system_loaded: false,
             cache: HashMap::new(),
+            cached: 0,
         })
     })
     .lock()
@@ -46,17 +47,27 @@ fn fonts() -> MutexGuard<'static, Fonts> {
 }
 
 /// Load the installed fonts (first use of the Text tool, or a project naming another family).
-/// A few hundred ms once; Lato stays the default.
+/// A few hundred ms once, read outside the fonts' lock (layouts go on meanwhile); a caller arriving
+/// during the load waits for it. Lato stays the default.
 pub fn load_system_fonts() {
-    let mut f = fonts();
-    if !f.system_loaded {
-        let t = std::time::Instant::now();
-        f.sys.db_mut().load_system_fonts();
-        f.sys.db_mut().set_sans_serif_family(DEFAULT_FAMILY);
-        f.system_loaded = true;
-        f.cache.clear();
-        log::debug!("system fonts loaded in {:?}", t.elapsed());
+    static LOADED: Mutex<bool> = Mutex::new(false);
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if *loaded {
+        return;
     }
+    let t = std::time::Instant::now();
+    let mut sys = fontdb::Database::new();
+    sys.load_system_fonts();
+    let mut f = fonts();
+    let db = f.sys.db_mut();
+    for face in sys.faces() {
+        db.push_face_info(face.clone());
+    }
+    db.set_sans_serif_family(DEFAULT_FAMILY);
+    f.cache.clear();
+    f.cached = 0;
+    *loaded = true;
+    log::debug!("system fonts loaded in {:?}", t.elapsed());
 }
 
 /// Families that can be chosen (Lato first, then the installed ones once loaded), sorted.
@@ -158,9 +169,16 @@ pub fn layout(text: &str, font: &FontSpec, width: f32, align: TextAlign) -> Arc<
     let mut glyphs = Vec::new();
     let mut lines = Vec::new();
     let mut bottom: f32 = 0.0;
-    // byte offset of each buffer line in `text` (layout runs index within their own line)
-    let starts: Vec<usize> = std::iter::once(0)
-        .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+    // byte offset of each buffer line in `text` (layout runs index within their own line); from
+    // the buffer's own lines, which also end at '\r' and "\n\r"
+    let starts: Vec<usize> = buf
+        .lines
+        .iter()
+        .scan(0, |at, l| {
+            let start = *at;
+            *at += l.text().len() + l.ending().as_str().len();
+            Some(start)
+        })
         .collect();
     for run in buf.layout_runs() {
         let base = starts.get(run.line_i).copied().unwrap_or(0);
@@ -192,10 +210,13 @@ pub fn layout(text: &str, font: &FontSpec, width: f32, align: TextAlign) -> Arc<
         height: bottom.max(line_h),
         lines,
     });
-    // The cache is cleared when it grows past 2000 layouts, an LRU if that ever shows
-    if f.cache.len() > 2000 {
+    // cleared past 2000 layouts or 64 MB (every keystroke in a long text adds one)
+    let size = key.len() + l.glyphs.len() * (std::mem::size_of::<Glyph>() + std::mem::size_of::<(usize, f32)>());
+    if f.cache.len() > 2000 || f.cached + size > 64 << 20 {
         f.cache.clear();
+        f.cached = 0;
     }
+    f.cached += size;
     f.cache.insert(key, l.clone());
     l
 }

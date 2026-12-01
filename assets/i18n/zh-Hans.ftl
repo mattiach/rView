@@ -101,6 +101,7 @@ rename-label = 文件名:
 rename-empty = 文件名不能为空。
 rename-bad-char = 文件名不能包含字符 { $char }。
 rename-bad-end = 文件名不能以句点或空格结尾。
+rename-reserved = { $name } 是 Windows 保留的名称，不能用作文件名。
 rename-read-only = { $name } 为只读。
 rename-exists = 已存在名为 { $name } 的文件。
 rename-failed =

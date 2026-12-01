@@ -101,6 +101,7 @@ rename-label = Dosya adı:
 rename-empty = Dosya adı boş olamaz.
 rename-bad-char = Dosya adı { $char } karakterini içeremez.
 rename-bad-end = Dosya adı nokta veya boşlukla bitemez.
+rename-reserved = { $name }, Windows tarafından ayrılmıştır ve dosya adı olarak kullanılamaz.
 rename-read-only = { $name } salt okunur.
 rename-exists = { $name } adlı bir dosya zaten var.
 rename-failed =

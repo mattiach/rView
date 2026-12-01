@@ -162,15 +162,30 @@ pub fn default_path() -> Option<PathBuf> {
     }
 }
 
-/// Missing or unreadable file → defaults (never fails: state is a convenience).
+/// Missing or unreadable file → defaults (never fails: state is a convenience). A key whose value
+/// can't be read gets its default; the others are kept (the file is rewritten from what is read).
 pub fn load(path: &Path) -> State {
-    match std::fs::read_to_string(path) {
-        Ok(s) => toml::from_str(&s).unwrap_or_else(|e| {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return State::default();
+    };
+    let table: toml::Table = match toml::from_str(&text) {
+        Ok(t) => t,
+        Err(e) => {
             log::warn!("{}: {e}; using defaults", path.display());
-            State::default()
-        }),
-        Err(_) => State::default(),
+            return State::default();
+        }
+    };
+    let mut kept = toml::Table::new();
+    for (key, value) in table {
+        let one = toml::Table::from_iter([(key.clone(), value.clone())]);
+        match toml::Value::Table(one).try_into::<State>() {
+            Ok(_) => {
+                kept.insert(key, value);
+            }
+            Err(e) => log::warn!("{}: {key}: {e}; using its default", path.display()),
+        }
     }
+    toml::Value::Table(kept).try_into().unwrap_or_default()
 }
 
 /// Atomic write (no decoder verification), creating the folder if needed.
@@ -315,6 +330,18 @@ mod tests {
         assert_eq!(load(&p), State::default());
         std::fs::write(&p, "not toml [[[").unwrap();
         assert_eq!(load(&p), State::default());
+        // one bad value loses only that key
+        std::fs::write(
+            &p,
+            "firstlaunch = \"yes\"\nrecentcolors = [[1, 2, 3]]\nconfigversion = -4\n",
+        )
+        .unwrap();
+        let partly = load(&p);
+        assert_eq!(partly.recent_colors, vec![[1, 2, 3]]);
+        assert_eq!(
+            (partly.first_launch, partly.config_version),
+            (State::default().first_launch, CONFIG_VERSION)
+        );
         let _ = std::fs::remove_dir_all(&dir);
         assert!(default_path().is_some_and(|p| p.ends_with("rView\\state.toml")));
     }

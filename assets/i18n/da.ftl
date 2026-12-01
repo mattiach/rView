@@ -101,6 +101,7 @@ rename-label = Filnavn:
 rename-empty = Filnavnet må ikke være tomt.
 rename-bad-char = Et filnavn må ikke indeholde tegnet { $char }.
 rename-bad-end = Et filnavn må ikke slutte med et punktum eller et mellemrum.
+rename-reserved = { $name } er reserveret af Windows og kan ikke bruges som filnavn.
 rename-read-only = { $name } er skrivebeskyttet.
 rename-exists = Der findes allerede en fil med navnet { $name }.
 rename-failed =
