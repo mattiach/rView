@@ -15,7 +15,7 @@
 ; and uncomment SignTool/SignedUninstaller below. Sign target\release\rview.exe the same way first.
 
 #define AppName "rView"
-#define AppVersion "1.7.5"
+#define AppVersion "1.7.7"
 #define AppExe "rview.exe"
 ; the icon (made from assets\icon\rview.png by the build): setup, shortcuts and associated files use it
 #define IconSrc AddBackslash(SourcePath) + "..\..\target\release\rview.ico"
