@@ -155,6 +155,14 @@ pub fn plain(s: &str) -> String {
     s.replace("&&", "\u{0}").replace('&', "").replace('\u{0}', "&")
 }
 
+/// The text of message `id` in language `code` (English if the language lacks it), without
+/// changing the language in use.
+#[cfg(test)]
+pub fn text_in(code: &str, id: &str) -> String {
+    let bundles: Vec<_> = [code, SOURCE].iter().filter_map(|c| bundle(c)).collect();
+    format_in(&bundles, id, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

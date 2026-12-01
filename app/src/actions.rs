@@ -52,7 +52,12 @@ pub enum Action {
     CopyBase64,
     CopyTo,
     MoveTo,
-    SetWallpaper,
+    WallpaperFill,
+    WallpaperFit,
+    WallpaperStretch,
+    WallpaperTile,
+    WallpaperCenter,
+    WallpaperSpan,
 }
 
 /// When an action can run.
@@ -155,7 +160,12 @@ pub const ACTIONS: &[(Action, ActionInfo)] = &[
     (Action::CopyBase64,           a("copybase64",           &[], FileOnScreen)),
     (Action::CopyTo,               a("copyto",               &["F8"], FileOnScreen)),
     (Action::MoveTo,               a("moveto",               &["F7"], FileOnScreen)),
-    (Action::SetWallpaper,         a("setwallpaper",         &[], FileOnScreen)),
+    (Action::WallpaperFill,        a("wallpaperfill",        &[], FileOnScreen)),
+    (Action::WallpaperFit,         a("wallpaperfit",         &[], FileOnScreen)),
+    (Action::WallpaperStretch,     a("wallpaperstretch",     &[], FileOnScreen)),
+    (Action::WallpaperTile,        a("wallpapertile",        &[], FileOnScreen)),
+    (Action::WallpaperCenter,      a("wallpapercenter",      &[], FileOnScreen)),
+    (Action::WallpaperSpan,        a("wallpaperspan",        &[], FileOnScreen)),
 ];
 
 pub fn info(a: Action) -> &'static ActionInfo {
@@ -255,7 +265,12 @@ mod tests {
         // Copy as Base64: the file on screen, animations too, not the Markup document
         assert!(!is_enabled(Action::CopyBase64, &none) && is_enabled(Action::CopyBase64, &anim));
         assert!(is_enabled(Action::CopyBase64, &image) && !is_enabled(Action::CopyBase64, &markup));
-        for a in [Action::CopyTo, Action::MoveTo, Action::SetWallpaper] {
+        for a in [
+            Action::CopyTo,
+            Action::MoveTo,
+            Action::WallpaperFill,
+            Action::WallpaperSpan,
+        ] {
             assert!(
                 !is_enabled(a, &none) && is_enabled(a, &anim) && !is_enabled(a, &markup),
                 "{a:?}"

@@ -91,7 +91,7 @@ fn main() {
                 let _ = std::fs::remove_file(std::env::temp_dir().join("wallpaper.png"));
                 Ok(())
             }),
-            Step::Do(Action::SetWallpaper),
+            Step::Do(Action::WallpaperTile),
             Step::Sleep(std::time::Duration::from_millis(300)),
             Step::WaitIdle,
             check(

@@ -522,7 +522,7 @@ impl App {
 
     /// Set as Desktop Background: always through a PNG next to the settings, so EXIF orientation,
     /// colour profiles, the frame on screen and formats Windows can't read come out as shown.
-    fn set_wallpaper(&mut self, id: WindowId) {
+    fn set_wallpaper(&mut self, id: WindowId, fit: crate::platform::WallpaperFit) {
         let dir = self
             .cfg
             .settings_file
@@ -536,7 +536,7 @@ impl App {
             let file = dir.join("wallpaper.png");
             std::fs::write(&file, png).map_err(|e| e.to_string())?;
             if to_desktop {
-                crate::platform::set_wallpaper(&file)?;
+                crate::platform::set_wallpaper(&file, fit)?;
             }
             Ok(())
         });
@@ -2511,9 +2511,23 @@ impl App {
                     self.copy_to(id, a == Action::MoveTo);
                 }
             }
-            Action::SetWallpaper => {
+            Action::WallpaperFill
+            | Action::WallpaperFit
+            | Action::WallpaperStretch
+            | Action::WallpaperTile
+            | Action::WallpaperCenter
+            | Action::WallpaperSpan => {
+                use crate::platform::WallpaperFit as F;
+                let fit = match a {
+                    Action::WallpaperFill => F::Fill,
+                    Action::WallpaperFit => F::Fit,
+                    Action::WallpaperStretch => F::Stretch,
+                    Action::WallpaperTile => F::Tile,
+                    Action::WallpaperCenter => F::Center,
+                    _ => F::Span,
+                };
                 if let Some(id) = id {
-                    self.set_wallpaper(id);
+                    self.set_wallpaper(id, fit);
                 }
             }
             Action::Undo => {

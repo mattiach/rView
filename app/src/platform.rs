@@ -240,22 +240,40 @@ pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
 }
 
-/// Set the desktop background of every monitor to this image file (saved in the user profile).
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_SETDESKWALLPAPER, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SystemParametersInfoW,
+/// How the desktop background fits the screen (the Windows Settings choices).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WallpaperFit {
+    Fill,
+    Fit,
+    Stretch,
+    Tile,
+    Center,
+    /// One image across all monitors.
+    Span,
+}
+
+/// Set the desktop background of every monitor to this image file (`IDesktopWallpaper`, kept in
+/// the user profile like a choice made in Settings).
+pub fn set_wallpaper(path: &Path, fit: WallpaperFit) -> Result<(), String> {
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+    use windows::Win32::UI::Shell::*;
+    let position = match fit {
+        WallpaperFit::Fill => DWPOS_FILL,
+        WallpaperFit::Fit => DWPOS_FIT,
+        WallpaperFit::Stretch => DWPOS_STRETCH,
+        WallpaperFit::Tile => DWPOS_TILE,
+        WallpaperFit::Center => DWPOS_CENTER,
+        WallpaperFit::Span => DWPOS_SPAN,
     };
-    let mut wide: Vec<u16> = plain_path(path).as_os_str().encode_wide().chain(Some(0)).collect();
-    // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+    let _com = ComThread::init();
+    // SAFETY: COM is initialised on this thread for the scope; the path is NUL-terminated and
+    // outlives the call; a null monitor id means every monitor.
     unsafe {
-        SystemParametersInfoW(
-            SPI_SETDESKWALLPAPER,
-            0,
-            Some(wide.as_mut_ptr().cast()),
-            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
-        )
+        let dw: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL).map_err(|e| e.message())?;
+        dw.SetPosition(position).map_err(|e| e.message())?;
+        dw.SetWallpaper(PCWSTR::null(), &HSTRING::from(plain_path(path).as_os_str()))
+            .map_err(|e| e.message())
     }
-    .map_err(|e| e.message())
 }
 
 /// Open a web link in the default browser (`ShellExecuteW` "open").

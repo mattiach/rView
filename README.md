@@ -40,7 +40,7 @@ Windows 10 1809 or later, but those versions are not tested.
 - Colour management: embedded ICC profiles and Display P3 are converted to sRGB.
 - Multiple windows, fullscreen, drag & drop, custom shortcuts.
 - File operations: Rename, Copy To and Move To a folder (F8 / F7), Delete to the Recycle Bin with Undo,
-  Open With, File Info, Set as Desktop Background.
+  Open With, File Info, Set as Desktop Background (Fill, Fit, Stretch, Tile, Center or Span).
 - Clipboard: copy and paste images. Paste and Open URL also accept Base64 images and `data:` URLs, and Copy
   as Base64 copies the file on screen.
 - Open URL downloads an image from the web. It is the only time rView uses the network.

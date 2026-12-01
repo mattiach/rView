@@ -67,7 +67,13 @@ const TOOLS: &[Entry] = &[
     Sep,
     A(Action::Convert),
     A(Action::ColorPicker),
-    A(Action::SetWallpaper),
+    Sub("menu-wallpaper", WALLPAPER),
+];
+/// Set as Desktop Background, with the fits of the Windows Settings.
+#[rustfmt::skip]
+const WALLPAPER: &[Entry] = &[
+    A(Action::WallpaperFill), A(Action::WallpaperFit), A(Action::WallpaperStretch),
+    A(Action::WallpaperTile), A(Action::WallpaperCenter), A(Action::WallpaperSpan),
 ];
 const HELP: &[Entry] = &[A(Action::Welcome)];
 
@@ -322,4 +328,80 @@ fn submenu(
         }
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Message ids of one menu level as a language shows it: the base texts, then the texts of
+    /// the items whose label changes with the state (they replace the base one on screen).
+    fn levels(name: &'static str, entries: &'static [Entry], out: &mut Vec<(&'static str, Vec<String>)>) {
+        let mut ids = vec![];
+        for e in entries {
+            match e {
+                A(a) => ids.push(actions::message_id(*a)),
+                Sep => {}
+                Sub(n, inner) | Dyn(_, n, inner) => {
+                    ids.push(n.to_string());
+                    levels(n, inner, out);
+                }
+            }
+        }
+        out.push((name, ids));
+    }
+
+    const TOGGLED: &[(&str, &str)] = &[
+        ("action-fullscreen", "action-fullscreen-exit"),
+        ("action-slideshow", "action-slideshow-stop"),
+        ("action-pause", "action-pause-resume"),
+        ("action-undo", "action-undo-restore"),
+    ];
+
+    fn mnemonic(text: &str) -> Option<char> {
+        let t = text.replace("&&", "");
+        let i = t.find('&')?;
+        t[i + 1..].chars().next().map(|c| c.to_lowercase().next().unwrap_or(c))
+    }
+
+    /// In every language, no two items of the same menu share their underlined letter (Alt+letter
+    /// would pick the first one only), whatever the state of the toggled items.
+    #[test]
+    fn mnemonics_are_unique_per_menu() {
+        let mut menus = vec![];
+        levels("bar", BAR, &mut menus);
+        levels("context", CONTEXT, &mut menus);
+        let mut clashes = vec![];
+        for code in i18n::available() {
+            for (menu, ids) in &menus {
+                let variants = std::iter::once(ids.clone()).chain(TOGGLED.iter().filter_map(|(base, alt)| {
+                    let i = ids.iter().position(|id| id == base)?;
+                    let mut v = ids.clone();
+                    v[i] = alt.to_string();
+                    Some(v)
+                }));
+                for v in variants {
+                    let mut seen: Vec<(char, &str)> = vec![];
+                    for id in &v {
+                        let Some(c) = mnemonic(&i18n::text_in(code, id)) else {
+                            continue;
+                        };
+                        if let Some((_, first)) = seen.iter().find(|(s, _)| *s == c) {
+                            let line = format!("{code} {menu} '{c}' {first} {id} | {}", v.join(" "));
+                            if !clashes.contains(&line) {
+                                clashes.push(line);
+                            }
+                        }
+                        seen.push((c, id));
+                    }
+                }
+            }
+        }
+        assert!(
+            clashes.is_empty(),
+            "{} mnemonic clashes:\n{}",
+            clashes.len(),
+            clashes.join("\n")
+        );
+    }
 }
