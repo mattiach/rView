@@ -7,8 +7,12 @@ Issues and pull requests are welcome. How the code is organised: [ARCHITECTURE.m
 - Windows 11 x64 and a DirectX 12 adapter (WARP works for the tests, slower).
 - Rust 1.97.1, pinned in `rust-toolchain.toml`: `rustup` installs it on the first build.
 - Optional: [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the setup exe, WiX 5 for the MSI
-  (`winget install Microsoft.DotNet.SDK.8`, then `dotnet tool install --global wix --version 5.0.2`), Python 3
-  for the test fixtures and `THIRD-PARTY-NOTICES.txt`.
+  (install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), then run
+  `dotnet tool install --global wix --version 5.0.2`), Python 3 for the test fixtures and
+  `THIRD-PARTY-NOTICES.txt`.
+
+The .NET SDK runs the WiX command-line tool; WiX compiles `dist\win\rview.wxs` into the MSI. Install the
+.NET 8 SDK from the link above, reopen PowerShell, then install WiX with the command shown above.
 
 ## Build and run
 
