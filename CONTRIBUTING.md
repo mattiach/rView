@@ -11,16 +11,50 @@ Issues and pull requests are welcome. How the code is organised: [ARCHITECTURE.m
   `dotnet tool install --global wix --version 5.0.2`), Python 3 for the test fixtures and
   `THIRD-PARTY-NOTICES.txt`.
 
-The .NET SDK runs the WiX command-line tool; WiX compiles `dist\win\rview.wxs` into the MSI. Install the
-.NET 8 SDK from the link above, reopen PowerShell, then install WiX with the command shown above.
+The .NET SDK runs the WiX command-line tool; WiX compiles `dist\win\rview.wxs` into the MSI.
+
+Install the .NET 8 SDK from the link above, then reopen PowerShell. Install WiX with:
+
+```powershell
+dotnet tool install --global wix --version 5.0.2
+```
+
+If the `wix` command is not recognized, add the global .NET tools directory to your PATH:
+
+```powershell
+$dotnetToolsPath = "$env:USERPROFILE\.dotnet\tools"
+$env:Path += ";$dotnetToolsPath"
+```
+
+To make the change permanent for your user account:
+
+```powershell
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+
+if ($userPath -notlike "*$dotnetToolsPath*") {
+    [Environment]::SetEnvironmentVariable(
+        "Path",
+        "$userPath;$dotnetToolsPath",
+        "User"
+    )
+}
+```
+
+Restart PowerShell and verify the installation:
+
+```powershell
+wix --version
+```
+
+The expected version is `5.0.2`.
 
 ## Build and run
 
-| Command | What it does |
-| --- | --- |
-| `cargo run -p rview -- <file or folder>` | Debug build, optionally opening a file or folder |
-| `cargo build --release -p rview` | `target\release\rview.exe` (portable, ~28 MB) |
-| `iscc dist\win\rview.iss` | Installer in `target\installer`, after the release build |
+| Command                                  | What it does                                             |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `cargo run -p rview -- <file or folder>` | Debug build, optionally opening a file or folder         |
+| `cargo build --release -p rview`         | `target\release\rview.exe` (portable, ~28 MB)            |
+| `iscc dist\win\rview.iss`                | Installer in `target\installer`, after the release build |
 
 The logo is `assets/icon/rview.png`. The build turns it into a 16–256 px icon, embeds it in `rview.exe` and
 copies it next to the exe as `rview.ico` for the installer. To change the logo, replace the PNG with a square
@@ -76,12 +110,12 @@ cargo test -p rv-core --test capabilities -- --nocapture --test-threads 1   # pl
 
 ## Benchmarks and fuzzing
 
-| Command | What it measures |
-| --- | --- |
-| `cargo bench -p rv-core --bench decode` | Folder scan, decode, previews |
-| `cargo bench -p rv-core --bench markup` | Redaction patches, Markup overlay, export |
-| `cargo bench -p rview --bench upload_mip` | GPU upload and mipmaps |
-| `cargo run --profile fuzz -p rv-core --example fuzz_project -- 600` | Fuzzes the `.rvm` reader for 600 s |
+| Command                                                             | What it measures                          |
+| ------------------------------------------------------------------- | ----------------------------------------- |
+| `cargo bench -p rv-core --bench decode`                             | Folder scan, decode, previews             |
+| `cargo bench -p rv-core --bench markup`                             | Redaction patches, Markup overlay, export |
+| `cargo bench -p rview --bench upload_mip`                           | GPU upload and mipmaps                    |
+| `cargo run --profile fuzz -p rv-core --example fuzz_project -- 600` | Fuzzes the `.rvm` reader for 600 s        |
 
 Results and method: [docs/performance.md](docs/performance.md).
 
