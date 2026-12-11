@@ -18,6 +18,8 @@ pub enum Tab {
 
 pub struct Options {
     pub draft: Settings,
+    committed_language: String,
+    previewed_language: String,
     /// Effective shortcuts of every action (defaults or custom), by action key.
     pub keys: BTreeMap<String, Vec<String>>,
     pub tab: Tab,
@@ -87,6 +89,8 @@ impl Options {
     pub fn new(settings: &Settings, custom: &BTreeMap<String, Vec<String>>) -> Options {
         Options {
             draft: settings.clone(),
+            committed_language: settings.language.clone(),
+            previewed_language: settings.language.clone(),
             keys: effective(custom),
             tab: Tab::Window,
             recording: None,
@@ -124,19 +128,35 @@ impl Options {
             return vec![];
         }
         match button {
-            "ok" => vec![self.apply(), ToolOut::Close],
-            "apply" => vec![self.apply()],
+            "ok" => {
+                self.committed_language = self.draft.language.clone();
+                vec![self.apply(), ToolOut::Close]
+            }
+            "apply" => {
+                self.committed_language = self.draft.language.clone();
+                vec![self.apply()]
+            }
             "defaults" => {
                 self.draft = Settings::default();
                 self.keys = effective(&BTreeMap::new());
                 vec![]
             }
-            _ => vec![ToolOut::Close], // cancel, window closed
+            _ => {
+                self.draft.language = self.committed_language.clone();
+                vec![
+                    ToolOut::PreviewLanguage(self.committed_language.clone()),
+                    ToolOut::Close,
+                ]
+            } // cancel, window closed
         }
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Vec<ToolOut> {
         let mut outs = vec![];
+        if self.draft.language != self.previewed_language {
+            self.previewed_language = self.draft.language.clone();
+            outs.push(ToolOut::PreviewLanguage(self.previewed_language.clone()));
+        }
         ui.horizontal(|ui| {
             for (tab, id) in [
                 (Tab::Window, "settings-tab-window"),
@@ -148,7 +168,7 @@ impl Options {
             }
         });
         ui.separator();
-        let bottom = 44.0;
+        let bottom = 58.0;
         let height = (ui.available_height() - bottom).max(100.0);
         let scroll = egui::ScrollArea::vertical()
             .max_height(height)
@@ -167,17 +187,18 @@ impl Options {
                 outs.extend(self.press("defaults"));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t("button-ok")).clicked() {
+                    outs.extend(self.press("ok"));
+                }
                 if ui.button(t("button-apply")).clicked() {
                     outs.extend(self.press("apply"));
                 }
                 if ui.button(t("button-cancel")).clicked() {
                     outs.extend(self.press("cancel"));
                 }
-                if ui.button(t("button-ok")).clicked() {
-                    outs.extend(self.press("ok"));
-                }
             });
         });
+        ui.add_space(14.0);
         outs
     }
 
