@@ -1458,8 +1458,11 @@ impl App {
             return;
         }
         let Some(gpu) = &self.gpu else { return };
+        let owner = self
+            .current()
+            .and_then(|id| self.windows.get(&id).map(|w| w.window.as_ref()));
         let cloaked = self.record_messages && !self.cfg.visible;
-        match ToolWindow::new(el, gpu, content, self.proxy.clone(), cloaked) {
+        match ToolWindow::new(el, gpu, content, self.proxy.clone(), owner, cloaked) {
             Ok(t) => {
                 self.tools.insert(t.window.id(), t);
             }
@@ -1516,6 +1519,16 @@ impl App {
         }
     }
 
+    /// Keep tool windows owned by the viewer most recently brought to the front.
+    fn tools_follow(&mut self, id: WindowId) {
+        let Some(owner) = self.windows.get(&id).map(|w| &w.window) else {
+            return;
+        };
+        for tool in self.tools.values() {
+            crate::platform::set_owner(&tool.window, owner);
+        }
+    }
+
     /// The color history changed: saved, and shown by the Color Picker.
     fn colors_changed(&mut self) {
         self.save_state();
@@ -1537,6 +1550,13 @@ impl App {
     fn on_tool_outs(&mut self, el: &ActiveEventLoop, id: WindowId, outs: Vec<ToolOut>) {
         for o in outs {
             match o {
+                ToolOut::PreviewLanguage(language) => {
+                    i18n::set_language(&language);
+                    for tool in self.tools.values() {
+                        tool.refresh_texts();
+                    }
+                    self.rebuild_menus();
+                }
                 ToolOut::Apply { settings, shortcuts } => self.apply_settings(settings, Some(shortcuts), true),
                 ToolOut::Close => {
                     if self.tools.remove(&id).is_some_and(|t| t.content.kind() == "color") {
@@ -3558,6 +3578,7 @@ impl ApplicationHandler<UserEvent> for App {
             Request::Focused => {
                 self.touch(id);
                 self.check_settings_file();
+                self.tools_follow(id);
                 self.color_follow(id);
             }
             Request::Close => self.close_window(el, id),
