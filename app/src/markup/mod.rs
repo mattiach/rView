@@ -190,6 +190,8 @@ pub struct Markup {
 
 /// Distance (screen px) within which a handle or an object is grabbed.
 pub const GRAB_PX: f32 = 7.0;
+/// Default text height in screen pixels at the current image scale.
+const DEFAULT_TEXT_SCREEN_SIZE: f32 = 48.0;
 /// Rotation handle distance above the top edge (screen px).
 pub const ROTATE_PX: f32 = 26.0;
 
@@ -221,7 +223,7 @@ impl Markup {
             text_font: (
                 FontSpec {
                     family: rv_core::edit::text::DEFAULT_FAMILY.into(),
-                    size: 25.0,
+                    size: DEFAULT_TEXT_SCREEN_SIZE,
                     weight: 400,
                     italic: false,
                 },
@@ -301,7 +303,67 @@ impl Markup {
         if self.editing.is_some() {
             return if in_selection() { Hover::Type } else { Hover::None };
         }
-        if matches!(self.tool, Tool::Crop | Tool::Adjust) {
+        if self.tool == Tool::Crop
+            && let Some(crop) = &self.crop
+        {
+            let r = crop.rect;
+            let corners = [
+                PointF { x: r.x, y: r.y },
+                PointF { x: r.x + r.w, y: r.y },
+                PointF {
+                    x: r.x + r.w,
+                    y: r.y + r.h,
+                },
+                PointF { x: r.x, y: r.y + r.h },
+            ];
+            if let Some((i, _)) = corners.iter().enumerate().find(|(_, q)| near(**q)) {
+                return Hover::Handle(Handle::Corner(i as u8));
+            }
+            let edges = [
+                (
+                    Handle::Edge(0),
+                    PointF {
+                        x: r.x + r.w / 2.0,
+                        y: r.y,
+                    },
+                ),
+                (
+                    Handle::Edge(1),
+                    PointF {
+                        x: r.x + r.w,
+                        y: r.y + r.h / 2.0,
+                    },
+                ),
+                (
+                    Handle::Edge(2),
+                    PointF {
+                        x: r.x + r.w / 2.0,
+                        y: r.y + r.h,
+                    },
+                ),
+                (
+                    Handle::Edge(3),
+                    PointF {
+                        x: r.x,
+                        y: r.y + r.h / 2.0,
+                    },
+                ),
+            ];
+            if let Some((handle, _)) = edges.iter().find(|(_, q)| near(*q)) {
+                return Hover::Handle(*handle);
+            }
+            return if r.contains_rect(&RectF {
+                x: p.x,
+                y: p.y,
+                w: 0.0,
+                h: 0.0,
+            }) {
+                Hover::Move
+            } else {
+                Hover::None
+            };
+        }
+        if self.tool == Tool::Adjust {
             return Hover::None;
         }
         let creating = self.tool != Tool::Select;
@@ -442,7 +504,7 @@ impl Markup {
                         self.edit_text(id);
                         self.caret_at(p, false);
                     }
-                    None => self.new_text(p),
+                    None => self.new_text(p, scale),
                 }
             }
             Tool::Crop => {
@@ -794,7 +856,12 @@ impl Markup {
             })
             .collect();
         if edits.is_empty() {
-            if let Tool::Draw(kind) = self.tool {
+            let kind = match self.tool {
+                Tool::Draw(kind) => Some(kind),
+                Tool::Text => Some(ShapeKind::Text),
+                _ => None,
+            };
+            if let Some(kind) = kind {
                 let mut st = self.style_for(kind);
                 f(&mut st);
                 self.styles.insert(kind, st);
@@ -1095,10 +1162,16 @@ impl Markup {
 
     /// A new text box at `p` (top-left), edited at once; upright on screen when the document is
     /// rotated.
-    fn new_text(&mut self, p: PointF) {
+    fn new_text(&mut self, p: PointF, scale: f32) {
         let doc = self.doc().clone();
         let iw = doc.image_size.w as f32;
-        let (font, align) = self.text_font.clone();
+        let (mut font, align) = self.text_font.clone();
+        if font.size == DEFAULT_TEXT_SCREEN_SIZE {
+            font.size = (DEFAULT_TEXT_SCREEN_SIZE / scale.max(f32::EPSILON)).clamp(
+                *rv_core::project::TEXT_SIZES.start(),
+                *rv_core::project::TEXT_SIZES.end(),
+            );
+        }
         let w = (iw * 0.3).clamp(font.size * 4.0, iw.max(font.size * 4.0));
         let rotation = -(doc.orient.quarter_turns as f32) * std::f32::consts::FRAC_PI_2;
         let rect = RectF {
