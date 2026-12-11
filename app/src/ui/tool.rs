@@ -22,6 +22,8 @@ pub enum Content {
 /// What the app must do after a frame or an event of a tool window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToolOut {
+    /// Settings dialog language preview; not saved until Apply or OK.
+    PreviewLanguage(String),
     /// Settings OK/Apply: the new settings and the custom shortcuts (action key → keys).
     Apply {
         settings: Settings,
@@ -111,6 +113,7 @@ impl ToolWindow {
         gpu: &Gpu,
         content: Content,
         proxy: winit::event_loop::EventLoopProxy<crate::app::UserEvent>,
+        owner: Option<&Window>,
         cloaked: bool,
     ) -> anyhow::Result<ToolWindow> {
         let (w, h, resizable) = content.size();
@@ -126,6 +129,9 @@ impl ToolWindow {
             .with_inner_size(winit::dpi::LogicalSize::new(w, h))
             .with_min_inner_size(winit::dpi::LogicalSize::new(w * 0.6, h * 0.6));
         let window = Arc::new(el.create_window(crate::platform::with_app_icon(attrs))?);
+        if let Some(owner) = owner {
+            crate::platform::set_owner(&window, owner);
+        }
         crate::platform::set_dark_titlebar(&window, window.theme() != Some(winit::window::Theme::Light));
         crate::platform::grab_cursor_on_caption(&window);
         let egui = crate::window::ViewerWindow::ui_state(el, &window, proxy);
